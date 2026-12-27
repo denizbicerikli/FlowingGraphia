@@ -150,7 +150,11 @@ export default function TopNav({ image, project }) {
       label: p.name,
       hint: `${p.curves ?? 0} curves · ${p.points ?? 0} pts`,
       icon: FolderKanban,
-      run: () => project?.open ? project.open(p.id) : navigate('/projects'),
+      run: () => {
+        if (!project?.open) return navigate('/projects')
+        const keepHere = ['/studio', '/smart', '/data', '/reports', '/exports'].includes(route)
+        project.open(p.id, null, keepHere ? null : '/studio')
+      },
     }))
     const themes = THEMES.map(t => ({
       id: 'theme-' + t.id,
@@ -251,6 +255,16 @@ export default function TopNav({ image, project }) {
           </nav>
 
           <div className="fg-topnav-right" ref={menuRef}>
+            <button
+              type="button"
+              className="fg-cmd-trigger"
+              title="Command Palette (Ctrl+K)"
+              aria-label="Open command palette (Ctrl+K)"
+              onClick={() => { setCmdOpen(true); setMenuOpen(false) }}
+            >
+              <Search size={12} aria-hidden="true" />
+              <span>Ctrl K</span>
+            </button>
             <button
               type="button"
               className={`fg-theme-trigger${menuOpen ? ' is-open' : ''}`}

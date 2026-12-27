@@ -83,6 +83,7 @@ class Preferences(BaseModel):
     missing: Literal["NaN","","null","NA"] = "NaN"
     uiDensity: Literal["compact","default","comfortable"] = "default"
     reduceMotion: bool = False
+    reportTheme: Literal["editorial","monochrome","technical"] = "editorial"
 
 
 class Overlay(BaseModel):

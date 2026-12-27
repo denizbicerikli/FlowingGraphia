@@ -1,15 +1,17 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Link, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import Studio from './pages/Studio'
-import Preferences from './pages/Preferences'
 import Projects, { previewFile, request, restorePage, useDocument, useProject } from './pages/Projects'
+import Preferences from './pages/Preferences'
 import { emptyPage } from './pages/Calibration'
-import Explorer from './pages/Explorer'
-import Smart from './pages/Smart'
-import Reports from './pages/Reports'
 import { FolderOpen, ScanLine, ChartSpline, Wand, FileChartColumn, Settings2, Download, Upload, Sparkles, ChevronDown, RotateCcw } from 'lucide-react'
 import ReturnToDashboard from './components/ReturnToDashboard'
 import TopNav from './components/TopNav'
+
+const Studio = lazy(() => import('./pages/Studio'))
+const Explorer = lazy(() => import('./pages/Explorer'))
+const Smart = lazy(() => import('./pages/Smart'))
+const Reports = lazy(() => import('./pages/Reports'))
+const AiCopilot = lazy(() => import('./components/AiCopilot'))
 
 const sections = [
   ['Digitization Studio','/studio','#ffe3d2', ScanLine],
@@ -232,7 +234,7 @@ function FlowingBackdrop({ onPaintCard }) {
 
     function onPointerDown(e) {
       if (e.button !== 0) return
-      if (e.target instanceof Element && e.target.closest('a, button, .demo-menu')) return
+      if (e.target instanceof Element && e.target.closest('a, button, .demo-menu, .fg-copilot-root')) return
       const { index: hitIndex, pt } = hitWaveAt(e.clientX, e.clientY)
       if (hitIndex === -1) return
 
@@ -885,15 +887,16 @@ export default function App() {
   useEffect(() => {
     function shortcut(e) {
       if (!(e.ctrlKey || e.metaKey) || e.target.matches('input,select,textarea,[contenteditable]')) return
-      if (!['/studio','/smart','/data','/exports'].includes(pathname)) return
-      if (['z','y'].includes(e.key.toLowerCase())) {
+      const cur = pathname.toLowerCase().replace(/\/$/, '')
+      if (!['/studio', '/smart', '/data', '/exports'].includes(cur)) return
+      if (['z', 'y'].includes(e.key.toLowerCase())) {
         e.preventDefault()
-        project.travel(e.shiftKey || e.key.toLowerCase()==='y'?'redo':'undo')
+        project.travel(e.shiftKey || e.key.toLowerCase() === 'y' ? 'redo' : 'undo')
       }
     }
-    window.addEventListener('keydown',shortcut)
-    return () => window.removeEventListener('keydown',shortcut)
-  })
+    window.addEventListener('keydown', shortcut)
+    return () => window.removeEventListener('keydown', shortcut)
+  }, [pathname, project])
   const url = image?.url
   useEffect(() => () => {
     if (url) URL.revokeObjectURL(url)
@@ -901,7 +904,7 @@ export default function App() {
   const route = pathname.toLowerCase().replace(/\/$/, '')
 
   let page
-  if (route === '/reports') page = <Reports image={image} project={project} />
+  if (route === '/reports') page = <Reports image={image} setImage={setImage} project={project} />
   else if (route === '/smart') page = <Smart image={image} setImage={setImage} project={project} />
   else if (['/settings','/templates','/palettes'].includes(route)) page = <Preferences focus={route.slice(1)} />
   else if (['/studio','/diagrams','/new'].includes(route)) page = <Studio image={image} setImage={setImage} project={project} />
@@ -925,8 +928,11 @@ export default function App() {
   return <>
     {isSubpage && <TopNav image={image} project={project} />}
     <div key={isSubpage ? route : 'home'} className={isSubpage ? 'page-enter app-with-topnav' : undefined}>
-      {page}
+      <Suspense fallback={null}>{page}</Suspense>
     </div>
+    <Suspense fallback={null}>
+      <AiCopilot image={image} setImage={setImage} project={project} />
+    </Suspense>
     {transition && (
       <div
         aria-hidden="true"

@@ -164,11 +164,56 @@ main.library-page.is-dim-plots {
   --lib-plot-filter: invert(0.91) hue-rotate(180deg) brightness(0.96) contrast(1.04);
 }
 
-body:has(.library-page) { background: #f5f5f1; }
+body:has(.library-page) {
+  background-color: #f4f5f8;
+  background-image:
+    radial-gradient(ellipse 56% 44% at 10% 4%, rgba(76, 59, 153, 0.1), transparent 68%),
+    radial-gradient(ellipse 54% 44% at 90% 10%, rgba(14, 165, 233, 0.09), transparent 68%),
+    linear-gradient(155deg, #f5f5fa 0%, #f5f6f7 55%, #f2f6f7 100%);
+  background-attachment: fixed;
+}
 body:has(.library-page)::before { display: none; }
-:root[data-theme="sage"] body:has(.library-page) { background: #f2f5f0; }
-:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) body:has(.library-page) {
-  background: var(--app-bg);
+:root[data-theme="sage"] body:has(.library-page) {
+  background-color: #f0f4ef;
+  background-image:
+    radial-gradient(ellipse 56% 44% at 10% 4%, rgba(44, 110, 73, 0.11), transparent 68%),
+    radial-gradient(ellipse 54% 44% at 90% 10%, rgba(20, 184, 166, 0.09), transparent 68%),
+    linear-gradient(155deg, #eff4f0 0%, #f2f5f0 55%, #f2f5ef 100%);
+  background-attachment: fixed;
+}
+:root[data-theme="obsidian"] body:has(.library-page) {
+  background-color: #0d1017;
+  background-image:
+    radial-gradient(ellipse 56% 46% at 12% 6%, rgba(139, 124, 246, 0.17), transparent 68%),
+    radial-gradient(ellipse 52% 44% at 88% 14%, rgba(20, 184, 166, 0.14), transparent 68%),
+    radial-gradient(ellipse 52% 46% at 24% 94%, rgba(56, 189, 248, 0.11), transparent 70%),
+    linear-gradient(150deg, #0d101a 0%, #0c1017 55%, #0c1419 100%);
+  background-attachment: fixed;
+}
+:root[data-theme="forest"] body:has(.library-page) {
+  background-color: #0b1310;
+  background-image:
+    radial-gradient(ellipse 56% 46% at 12% 6%, rgba(52, 211, 153, 0.17), transparent 68%),
+    radial-gradient(ellipse 52% 44% at 88% 14%, rgba(56, 189, 248, 0.12), transparent 68%),
+    radial-gradient(ellipse 52% 46% at 24% 94%, rgba(45, 212, 191, 0.11), transparent 70%),
+    linear-gradient(150deg, #0a1411 0%, #0b1310 55%, #0a1516 100%);
+  background-attachment: fixed;
+}
+:root[data-theme="espresso"] body:has(.library-page) {
+  background-color: #15110e;
+  background-image:
+    radial-gradient(ellipse 56% 46% at 12% 6%, rgba(224, 159, 90, 0.16), transparent 68%),
+    radial-gradient(ellipse 52% 44% at 88% 14%, rgba(52, 211, 153, 0.1), transparent 68%),
+    radial-gradient(ellipse 52% 46% at 24% 94%, rgba(244, 114, 182, 0.1), transparent 70%),
+    linear-gradient(150deg, #17120e 0%, #15110e 55%, #161310 100%);
+  background-attachment: fixed;
+}
+:root[data-theme="amoled"] body:has(.library-page) {
+  background-color: #000000;
+  background-image:
+    radial-gradient(ellipse 46% 36% at 10% 4%, rgba(56, 189, 248, 0.11), transparent 65%),
+    radial-gradient(ellipse 44% 34% at 90% 94%, rgba(20, 184, 166, 0.1), transparent 65%);
+  background-attachment: fixed;
 }
 
 main.library-page {
@@ -2230,3 +2275,467 @@ main.library-page .lib-toast-undo {
   transition: none !important;
   transform: none !important;
 }
+
+
+/* ==========================================================================
+   Refined Multi-Tone Studio Color Craft (All 6 Day/Night Themes)
+   ========================================================================== */
+.lib-top-aura {
+  height: 270px;
+  background:
+    radial-gradient(ellipse 46% 92% at 22% 0%, color-mix(in srgb, var(--lib-accent) 12%, transparent), transparent 72%),
+    radial-gradient(ellipse 44% 88% at 78% 0%, color-mix(in srgb, var(--fg-accent-2, #14b8a6) 11%, transparent), transparent 72%);
+}
+
+main.library-page .lib-btn-primary {
+  background: linear-gradient(135deg, var(--lib-accent), color-mix(in srgb, var(--lib-accent) 74%, var(--fg-accent-2, #0ea5e9)));
+  border-color: transparent;
+}
+main.library-page .lib-btn-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, var(--lib-accent-hover), var(--lib-accent));
+  border-color: transparent;
+}
+
+.lib-hero-card {
+  background:
+    radial-gradient(ellipse 60% 100% at 96% 10%, color-mix(in srgb, var(--card-glow, var(--lib-accent)) 10%, transparent), transparent 70%),
+    var(--lib-surface);
+}
+
+.lib-status-badge.is-ready {
+  background: color-mix(in srgb, var(--lib-ok) 13%, var(--lib-glass));
+  border-color: color-mix(in srgb, var(--lib-ok) 34%, var(--lib-border));
+  color: var(--lib-ok);
+}
+.lib-status-badge.is-draft {
+  background: color-mix(in srgb, var(--lib-draft) 13%, var(--lib-glass));
+  border-color: color-mix(in srgb, var(--lib-draft) 34%, var(--lib-border));
+  color: var(--lib-draft);
+}
+
+.lib-tab-indicator {
+  background: linear-gradient(90deg, var(--lib-accent), var(--fg-accent-2, #0ea5e9));
+}
+
+.lib-telemetry-bar {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--lib-accent) 6%, var(--lib-surface)),
+    var(--lib-surface)
+  );
+  border-color: color-mix(in srgb, var(--lib-accent) 20%, var(--lib-border));
+}
+
+/* ==========================================================================
+   Calm Unified Stat Cards (No Rainbow Clutter)
+   ========================================================================== */
+main.library-page .lib-stat-card {
+  position: relative;
+  overflow: hidden;
+  background: var(--lib-surface-alt);
+  border: 1px solid var(--lib-border);
+  box-shadow: none;
+}
+main.library-page .lib-stat-card::before { display: none; }
+main.library-page .lib-stat-card .lib-stat-label svg { color: var(--lib-accent); opacity: 0.82; }
+main.library-page .lib-stat-card:hover {
+  border-color: color-mix(in srgb, var(--lib-accent) 42%, var(--lib-border));
+  background: color-mix(in srgb, var(--lib-accent) 6%, var(--lib-surface));
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--lib-accent) 8%, rgba(0, 0, 0, 0.04));
+}
+main.library-page .lib-stat-card.is-active {
+  background: color-mix(in srgb, var(--lib-accent) 10%, var(--lib-surface));
+  border-color: color-mix(in srgb, var(--lib-accent) 52%, var(--lib-border));
+}
+
+main.library-page .lib-card:hover {
+  border-color: color-mix(in srgb, var(--lib-accent) 44%, var(--lib-border));
+  box-shadow: var(--lib-shadow-hover);
+}
+
+main.library-page .lib-pill.is-active {
+  background: linear-gradient(135deg, var(--lib-accent), color-mix(in srgb, var(--lib-accent) 70%, var(--fg-accent-2, #0ea5e9)));
+  border-color: transparent;
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--lib-accent) 26%, transparent);
+}
+
+/* ==========================================================================
+   Ground-Up Bento Exhibition Masthead & Spotlight Stage (All 6 Themes)
+   ========================================================================== */
+@keyframes libBentoRise {
+  from { opacity: 0; transform: translateY(12px) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.lib-bento-masthead {
+  display: grid;
+  grid-template-columns: minmax(0, 1.32fr) minmax(320px, 1fr);
+  gap: 16px;
+  align-items: stretch;
+  animation: libBentoRise .42s cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.lib-bento-left {
+  border-radius: 22px;
+  padding: 24px 26px;
+  background:
+    radial-gradient(ellipse 62% 95% at 100% 0%, color-mix(in srgb, var(--lib-accent) 11%, transparent), transparent 72%),
+    radial-gradient(ellipse 52% 85% at 0% 100%, color-mix(in srgb, var(--fg-accent-2, #14b8a6) 10%, transparent), transparent 72%),
+    var(--lib-surface);
+  border: 1px solid color-mix(in srgb, var(--lib-accent) 20%, var(--lib-border));
+  box-shadow: var(--lib-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lib-bento-eyebrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.lib-bento-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--lib-accent);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--lib-accent) 14%, transparent),
+    color-mix(in srgb, var(--fg-accent-2, #0ea5e9) 14%, transparent)
+  );
+  border: 1px solid color-mix(in srgb, var(--lib-accent) 24%, transparent);
+}
+.lib-bento-hint {
+  font-size: 11.5px;
+  color: var(--lib-ink-muted);
+}
+.lib-bento-left h1 {
+  margin: 0;
+  font: 600 30px/1.1 var(--book);
+  letter-spacing: -0.03em;
+  color: var(--lib-ink);
+}
+.lib-bento-sub {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--lib-ink-muted);
+  max-width: 560px;
+}
+.lib-bento-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+.lib-bento-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+.lib-bento-stats .lib-stat-card {
+  padding: 10px 12px;
+  border-radius: 13px;
+}
+.lib-bento-stats .lib-stat-value { font-size: 20px; }
+
+/* Right Theme-Native Editorial Session Card (100% Harmonious in All 6 Day/Night Themes) */
+.lib-bento-spotlight {
+  position: relative;
+  overflow: hidden;
+  border-radius: 22px;
+  padding: 18px 20px;
+  background:
+    radial-gradient(ellipse 70% 70% at 100% 0%, color-mix(in srgb, var(--lib-accent) 9%, transparent), transparent 72%),
+    var(--lib-surface);
+  border: 1px solid color-mix(in srgb, var(--lib-accent) 22%, var(--lib-border));
+  color: var(--lib-ink);
+  box-shadow: var(--lib-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: transform .22s cubic-bezier(.22, 1, .36, 1), border-color .18s ease, box-shadow .22s ease;
+}
+.lib-bento-spotlight:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--lib-accent) 44%, var(--lib-border));
+  box-shadow: var(--lib-shadow-hover);
+}
+.lib-spot-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.lib-spot-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--lib-accent-soft);
+  color: var(--lib-accent);
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.lib-spot-pill.is-live {
+  background: var(--lib-ok-soft);
+  color: var(--lib-ok);
+}
+.lib-spot-pill.is-live .lib-pulse-dot {
+  background: var(--lib-ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lib-ok) 24%, transparent);
+}
+.lib-spot-meta {
+  font-size: 11.5px;
+  color: var(--lib-ink-muted);
+}
+
+.lib-spot-preview {
+  flex: 1;
+  min-height: 146px;
+  max-height: 184px;
+  border-radius: 14px;
+  background-color: var(--lib-stage);
+  background-image: radial-gradient(var(--lib-stage-dot) 1px, transparent 1px);
+  background-size: 14px 14px;
+  border: 1px solid var(--lib-border);
+  padding: 10px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  cursor: pointer;
+}
+.lib-spot-preview img {
+  max-width: 100%;
+  max-height: 162px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 8px;
+  filter: var(--lib-plot-filter);
+  transition: transform .26s cubic-bezier(.22, 1, .36, 1);
+}
+.lib-spot-preview:hover img { transform: scale(1.03); }
+
+.lib-spot-details {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.lib-spot-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.lib-spot-title strong {
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--lib-ink);
+  letter-spacing: -0.015em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lib-spot-title span {
+  font-size: 11.5px;
+  color: var(--lib-ink-muted);
+  flex-shrink: 0;
+}
+.lib-spot-curves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.lib-spot-curve-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--lib-surface-alt);
+  border: 1px solid var(--lib-border);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--lib-ink-muted);
+}
+.lib-spot-curve-chip i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.lib-spot-foot {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid var(--lib-border);
+}
+.lib-spot-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+  padding: 16px;
+}
+.lib-spot-empty strong { font-size: 15px; color: var(--lib-ink); }
+.lib-spot-empty span { font-size: 12.5px; color: var(--lib-ink-muted); max-width: 260px; }
+
+@media (max-width: 980px) {
+  .lib-bento-masthead { grid-template-columns: 1fr; }
+  .lib-bento-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Tactile Spring Hover Elevation on Library List Rows & Cards */
+main.library-page .lib-row {
+  position: relative;
+  z-index: 1;
+  transition:
+    transform .22s cubic-bezier(.22, 1, .36, 1),
+    box-shadow .22s cubic-bezier(.22, 1, .36, 1),
+    border-color .18s ease,
+    background-color .18s ease;
+}
+main.library-page .lib-row:hover {
+  z-index: 4;
+  transform: translateY(-3px) scale(1.009);
+  border-color: color-mix(in srgb, var(--card-glow, var(--lib-accent)) 46%, var(--lib-border));
+  box-shadow:
+    0 14px 30px color-mix(in srgb, var(--card-glow, var(--lib-accent)) 14%, rgba(20, 22, 31, 0.11)),
+    0 2px 6px rgba(20, 22, 31, 0.05);
+}
+main.library-page .lib-row .lib-row-thumb img {
+  transition: transform .26s cubic-bezier(.22, 1, .36, 1);
+}
+main.library-page .lib-row:hover .lib-row-thumb img {
+  transform: scale(1.07);
+}
+main.library-page .lib-card {
+  transition:
+    transform .24s cubic-bezier(.22, 1, .36, 1),
+    box-shadow .24s cubic-bezier(.22, 1, .36, 1),
+    border-color .18s ease;
+}
+main.library-page .lib-card:hover {
+  transform: translateY(-5px) scale(1.012);
+}
+:root[data-reduce-motion="true"] main.library-page :is(.lib-row, .lib-row .lib-row-thumb img, .lib-card) {
+  transition: none !important;
+  transform: none !important;
+}
+
+/* Batch PDF Figure Extractor Modal */
+.lib-pdf-modal {
+  width: min(860px, 94vw);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lib-pdf-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.lib-pdf-head h3 { margin: 0 0 4px; font-size: 18px; }
+.lib-pdf-head p { margin: 0; font-size: 13px; color: var(--lib-muted); }
+.lib-pdf-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lib-pdf-count {
+  margin-left: auto;
+  font: 600 12px/1 ui-monospace, monospace;
+  color: var(--lib-muted);
+}
+.lib-pdf-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 10px;
+  overflow-y: auto;
+  padding: 2px;
+  max-height: 52vh;
+}
+main.library-page button.lib-pdf-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 12px;
+  border: 1.5px solid var(--lib-border);
+  background: var(--lib-surface-alt);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .14s ease, transform .14s ease;
+}
+main.library-page button.lib-pdf-card:hover { transform: translateY(-2px); border-color: var(--lib-border-strong); }
+main.library-page button.lib-pdf-card.is-checked {
+  border-color: var(--lib-accent);
+  background: color-mix(in srgb, var(--lib-accent) 7%, var(--lib-surface));
+}
+.lib-pdf-thumb {
+  position: relative;
+  height: 112px;
+  border-radius: 8px;
+  background: var(--lib-surface);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 6px;
+}
+.lib-pdf-thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.lib-pdf-check {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  border: 1.5px solid var(--lib-border-strong);
+  background: var(--lib-surface);
+  display: grid;
+  place-items: center;
+  color: #ffffff;
+}
+.lib-pdf-check.is-on { background: var(--lib-accent); border-color: var(--lib-accent); }
+.lib-pdf-page {
+  position: absolute;
+  bottom: 6px;
+  right: 6px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.78);
+  color: #ffffff;
+  font: 700 10px/1.2 ui-monospace, monospace;
+}
+.lib-pdf-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lib-pdf-meta strong {
+  font-size: 12px;
+  color: var(--lib-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lib-pdf-meta span { font: 600 10.5px/1 ui-monospace, monospace; color: var(--lib-muted); }

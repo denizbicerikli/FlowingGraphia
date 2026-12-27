@@ -171,7 +171,7 @@ export function useProject(image, setImage) {
     finally { setBusy(false) }
   }
 
-  async function open(id, file) {
+  async function open(id, file, destination = '/studio') {
     if (!discard()) return
     setBusy(true)
     setError('')
@@ -190,7 +190,7 @@ export function useProject(image, setImage) {
       setImage(restored)
       setSaved(restored)
       setRecord({ id, name: data.name })
-      navigate('/studio')
+      if (destination) navigate(destination)
     } catch (e) { setError(e.message) }
     finally { setBusy(false) }
   }
@@ -198,17 +198,19 @@ export function useProject(image, setImage) {
   return { record, setRecord, detach: () => setSaved(null), dirty, busy, error, setError, discard, clear, save, open }
 }
 
-export function ProjectBar({ project, image, showExplorer = true }) {
+export function ProjectBar({ project, image, showExplorer = true, compact = false }) {
   const route = useLocation().pathname.toLowerCase().replace(/\/$/, '')
   const { record, busy, dirty, error, save } = project
   return <div className="project-bar">
-    <span title={record?.name}>{busy ? 'Working…' : (record?.name || 'Untitled') + (dirty ? ' • Unsaved' : '')}</span>
+    {!compact && <span title={record?.name}>{busy ? 'Working…' : (record?.name || 'Untitled') + (dirty ? ' • Unsaved' : '')}</span>}
     <button className="primary" disabled={!image || busy} onClick={() => save()}>Save</button>
     <button disabled={!image || busy} onClick={() => save(true)}>Save As</button>
-    <Link to="/projects">Library</Link>
-    {showExplorer && !['/data', '/charts'].includes(route) && <Link to="/data">Data Explorer</Link>}
-    {route !== '/exports' && <Link to="/exports">Export</Link>}
-    <Link to="/reports">Reports</Link>
+    {!compact && <>
+      <Link to="/projects">Library</Link>
+      {showExplorer && !['/data', '/charts'].includes(route) && <Link to="/data">Data Explorer</Link>}
+      {route !== '/exports' && <Link to="/exports">Export</Link>}
+      <Link to="/reports">Reports</Link>
+    </>}
     {error && <span role="alert">{error}</span>}
   </div>
 }
@@ -414,6 +416,9 @@ export default function Projects({ project, image, setImage, opening }) {
   const [demoMenuOpen, setDemoMenuOpen] = useState(false)
   const [batchTagOpen, setBatchTagOpen] = useState(false)
   const [batchTagText, setBatchTagText] = useState('')
+  const [pdfModal, setPdfModal] = useState(null) // { filename, pages, figures, selected: Set, importing: false }
+  const [pdfBusy, setPdfBusy] = useState(false)
+  const pdfInput = useRef(null)
   const [renamingId, setRenamingId] = useState(null)
   const [renameText, setRenameText] = useState('')
   const [inlineTagId, setInlineTagId] = useState(null)
@@ -845,6 +850,71 @@ export default function Projects({ project, image, setImage, opening }) {
     } catch (e) { setError(e.message) }
   }
 
+  async function extractPdfFigures(file) {
+    if (!file) return
+    setPdfBusy(true)
+    setError('')
+    try {
+      const q = new URLSearchParams({ filename: file.name })
+      const res = await request('projects/extract-pdf-figures?' + q, {
+        method: 'POST',
+        body: file,
+        headers: { 'Content-Type': 'application/octet-stream' },
+      })
+      const data = await res.json()
+      if (!data.figures?.length) {
+        notify('No figures found in that PDF.')
+      } else {
+        setPdfModal({
+          filename: file.name,
+          pages: data.pages,
+          figures: data.figures,
+          selected: data.figures.map(f => f.id),
+          importing: false,
+        })
+      }
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setPdfBusy(false)
+    }
+  }
+
+  async function importSelectedPdfFigures() {
+    if (!pdfModal || pdfModal.importing) return
+    const chosen = pdfModal.figures.filter(f => pdfModal.selected.includes(f.id))
+    if (!chosen.length) return
+    setPdfModal(m => m ? { ...m, importing: true } : null)
+    let count = 0
+    for (const fig of chosen) {
+      try {
+        const payload = {
+          version: 1,
+          name: fig.suggestedName,
+          filename: `${fig.id}.png`,
+          source: fig.source,
+          number: 1,
+          pages: {
+            '1': {
+              systems: [{
+                id: 'sys-1', name: 'System 1', mode: 'cartesian',
+                sx: 'linear', sy: 'linear', unit: 'deg', clockwise: false, points: [],
+              }],
+              active: 0,
+            },
+          },
+        }
+        await post('projects', payload)
+        count += 1
+      } catch (e) {
+        setError(e.message)
+      }
+    }
+    setPdfModal(null)
+    await refresh()
+    if (count) notify(`Extracted & imported ${count} figure${count === 1 ? '' : 's'} from PDF`)
+  }
+
   const visibleItems = useMemo(
     () => pendingDelete ? items.filter(i => i.id !== pendingDelete.id) : items,
     [items, pendingDelete],
@@ -909,9 +979,9 @@ export default function Projects({ project, image, setImage, opening }) {
     [selectedIds, visibleItems],
   )
 
-  const showHero = sectionTab === 'all' && !q && statusFilter === 'all' && !tagFilter && sortBy === 'recent' && !selectMode && !groupByDate && filtered.length >= 2
+  const showHero = sectionTab === 'all' && !q && statusFilter === 'all' && !tagFilter && sortBy === 'recent' && !selectMode && !groupByDate && filtered.length >= 1
   const heroItem = showHero ? filtered[0] : null
-  const gridItems = showHero ? filtered.slice(1) : filtered
+  const gridItems = filtered
 
   const dateGroups = useMemo(() => {
     if (!groupByDate) return null
@@ -1298,108 +1368,208 @@ export default function Projects({ project, image, setImage, opening }) {
   return (
     <main className={`library-page${opening ? ' opening' : ' library'}${dimPlots ? ' is-dim-plots' : ''}${density === 'compact' ? ' is-compact-grid' : ''}`}>
       <div className="lib-top-aura" aria-hidden="true" />
+      <input
+        hidden
+        type="file"
+        multiple
+        accept=".fgp,.dig,.png,.jpg,.jpeg,.bmp,.tif,.tiff,.pdf"
+        ref={input}
+        onChange={e => {
+          handleDroppedFiles(e.target.files)
+          e.target.value = ''
+        }}
+      />
 
-      <header className="lib-header">
-        <div className="lib-header-left">
-          <ReturnToDashboard />
+      {/* Ground-Up Bento Exhibition Masthead: Left Archive Studio + Right Spotlight Stage */}
+      <section className="lib-bento-masthead" aria-label="Library overview">
+        <div className="lib-bento-left">
+          <div className="lib-bento-eyebrow">
+            <span className="lib-bento-kicker"><FolderOpen size={12} /> Curated Scientific Archive</span>
+            <span className="lib-bento-hint">Drop .fgp, .dig, or images anywhere</span>
+          </div>
           <h1>{opening ? 'Open Project' : 'Project Library'}</h1>
+          <p className="lib-bento-sub">
+            Organize calibrated plots, compare multi-curve extractions side-by-side, and jump straight into Studio, Explorer, or A4 Reports.
+          </p>
+
+          <div className="lib-bento-actions">
+            <button
+              type="button"
+              className="lib-btn lib-btn-primary lib-btn-sheen lib-magnetic"
+              disabled={busy}
+              onMouseMove={handleMagneticMove}
+              onMouseLeave={handleMagneticLeave}
+              onClick={() => { if (discard()) { clear(); navigate('/studio') } }}
+            >
+              <FilePlus2 size={15} aria-hidden="true" />
+              <span>New Project</span>
+            </button>
+            <button type="button" className="lib-btn" disabled={busy} onClick={() => input.current?.click()}>
+              <Upload size={15} aria-hidden="true" />
+              <span>Import</span>
+            </button>
+            <input
+              hidden
+              ref={pdfInput}
+              type="file"
+              accept=".pdf"
+              onChange={e => { extractPdfFigures(e.target.files?.[0]); e.target.value = '' }}
+            />
+            <button
+              type="button"
+              className="lib-btn"
+              disabled={busy || pdfBusy}
+              title="Extract all embedded figures from a multi-page academic PDF paper"
+              onClick={() => pdfInput.current?.click()}
+            >
+              <FilePlus2 size={15} aria-hidden="true" />
+              <span>{pdfBusy ? 'Scanning PDF…' : 'PDF Figures'}</span>
+            </button>
+            <div className="lib-demo-wrap">
+              <button
+                type="button"
+                className={`lib-btn${demoMenuOpen ? ' is-active' : ''}`}
+                disabled={busy}
+                onClick={() => setDemoMenuOpen(o => !o)}
+              >
+                <Sparkles size={14} aria-hidden="true" />
+                <span>Demo</span>
+                <ChevronDown size={13} aria-hidden="true" />
+              </button>
+              {demoMenuOpen && (
+                <div className="lib-menu lib-menu-down" role="menu">
+                  {DEMO_CARDS.map(demo => (
+                    <button key={demo.id} type="button" className="lib-menu-item" role="menuitem" onClick={() => importDemo(demo.id)}>
+                      <Sparkles size={13} />
+                      <span>{demo.title}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            {visibleItems.length > 0 && (
+              <button
+                type="button"
+                className={`lib-btn${selectMode ? ' is-active' : ''}`}
+                onClick={() => { setSelectMode(m => !m); setSelectedIds([]); setBatchTagOpen(false) }}
+              >
+                <CheckSquare size={15} aria-hidden="true" />
+                <span>{selectMode ? 'Done' : 'Select / Compare'}</span>
+              </button>
+            )}
+          </div>
+
           {visibleItems.length > 0 && (
-            <div className="lib-telemetry-bar lib-mono" role="group" aria-label="Library telemetry">
-              <button type="button" className={`lib-tele-item${statusFilter === 'all' && !tagFilter ? ' is-active' : ''}`} onClick={() => { setStatusFilter('all'); setTagFilter('') }}>
-                <strong>{animTotal}</strong> projects
+            <div className="lib-bento-stats" role="group" aria-label="Library statistics">
+              <button type="button" className={`lib-stat-card${statusFilter === 'all' && !tagFilter ? ' is-active' : ''}`} onClick={() => { setStatusFilter('all'); setTagFilter('') }}>
+                <span className="lib-stat-label"><FolderOpen size={13} /> Total</span>
+                <strong className="lib-stat-value">{animTotal}</strong>
               </button>
-              <span className="lib-tele-dot" aria-hidden="true" />
-              <button type="button" className={`lib-tele-item${statusFilter === 'digitized' ? ' is-active' : ''}`} onClick={() => setStatusFilter(s => s === 'digitized' ? 'all' : 'digitized')}>
-                <strong>{animDigitized}</strong> digitized
+              <button type="button" className={`lib-stat-card${statusFilter === 'digitized' ? ' is-active' : ''}`} onClick={() => setStatusFilter(s => s === 'digitized' ? 'all' : 'digitized')}>
+                <span className="lib-stat-label"><Sparkles size={13} /> Digitized</span>
+                <strong className="lib-stat-value">{animDigitized}</strong>
               </button>
-              <span className="lib-tele-dot" aria-hidden="true" />
-              <button type="button" className="lib-tele-item" onClick={() => setSortBy('points')} title="Sort by extracted points">
-                <strong>{animPoints.toLocaleString()}</strong> pts
+              <button type="button" className="lib-stat-card" onClick={() => setSortBy('points')} title="Sort by extracted points">
+                <span className="lib-stat-label"><LayoutGrid size={13} /> Points</span>
+                <strong className="lib-stat-value">{animPoints.toLocaleString()}</strong>
               </button>
-              <span className="lib-tele-dot" aria-hidden="true" />
-              <button type="button" className={`lib-tele-item${statusFilter === 'drafts' ? ' is-active' : ''}`} onClick={() => setStatusFilter(s => s === 'drafts' ? 'all' : 'drafts')}>
-                <strong>{animDrafts}</strong> drafts
+              <button type="button" className={`lib-stat-card${statusFilter === 'drafts' ? ' is-active' : ''}`} onClick={() => setStatusFilter(s => s === 'drafts' ? 'all' : 'drafts')}>
+                <span className="lib-stat-label"><Star size={13} /> Drafts</span>
+                <strong className="lib-stat-value">{animDrafts}</strong>
               </button>
             </div>
           )}
         </div>
-        <div className="lib-header-actions">
-          <input
-            hidden
-            type="file"
-            multiple
-            accept=".fgp,.dig,.png,.jpg,.jpeg,.bmp,.tif,.tiff,.pdf"
-            ref={input}
-            onChange={e => {
-              handleDroppedFiles(e.target.files)
-              e.target.value = ''
-            }}
-          />
-          <div className="lib-demo-wrap">
-            <button
-              type="button"
-              className={`lib-btn${demoMenuOpen ? ' is-active' : ''}`}
-              disabled={busy}
-              onClick={() => setDemoMenuOpen(o => !o)}
-            >
-              <Sparkles size={14} aria-hidden="true" />
-              <span>Demo</span>
-              <ChevronDown size={13} aria-hidden="true" />
-            </button>
-            {demoMenuOpen && (
-              <div className="lib-menu lib-menu-down" role="menu">
-                {DEMO_CARDS.map(demo => (
-                  <button key={demo.id} type="button" className="lib-menu-item" role="menuitem" onClick={() => importDemo(demo.id)}>
-                    <Sparkles size={13} />
-                    <span>{demo.title}</span>
-                  </button>
-                ))}
+
+        {/* Right Theme-Native Editorial Session Card */}
+        <div className="lib-bento-spotlight">
+          {image ? (
+            <>
+              <div className="lib-spot-top">
+                <span className="lib-spot-pill is-live">
+                  <span className="lib-pulse-dot" aria-hidden="true" />
+                  Active Session{project.dirty ? ' · Unsaved' : ''}
+                </span>
+                <span className="lib-spot-meta lib-mono">{image.width} × {image.height} px</span>
               </div>
-            )}
-          </div>
-          <button type="button" className="lib-btn" disabled={busy} onClick={() => input.current?.click()}>
-            <Upload size={15} aria-hidden="true" />
-            <span>Import</span>
-          </button>
-          {visibleItems.length > 0 && (
-            <button
-              type="button"
-              className={`lib-btn${selectMode ? ' is-active' : ''}`}
-              onClick={() => { setSelectMode(m => !m); setSelectedIds([]); setBatchTagOpen(false) }}
-            >
-              <CheckSquare size={15} aria-hidden="true" />
-              <span>{selectMode ? 'Done' : 'Select'}</span>
-            </button>
+              <div className="lib-spot-preview" onClick={() => navigate('/studio')} title="Resume in Digitization Studio">
+                <img src={image.url} alt={record?.name || image.filename} />
+              </div>
+              <div className="lib-spot-details">
+                <div className="lib-spot-title">
+                  <strong>{record?.name || image.filename}</strong>
+                  <span className="lib-mono">{activeCurves.length} curve{activeCurves.length === 1 ? '' : 's'} · {activePoints} pts</span>
+                </div>
+                {activeCurves.length > 0 && (
+                  <div className="lib-spot-curves">
+                    {activeCurves.slice(0, 3).map(c => (
+                      <span key={c.id} className="lib-spot-curve-chip">
+                        <i style={{ background: c.color || 'var(--lib-accent)' }} />
+                        {c.name}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div className="lib-spot-foot">
+                <Link className="lib-btn lib-btn-sm lib-btn-primary lib-btn-sheen" to="/studio">
+                  <span>Open Studio</span>
+                  <ArrowRight size={13} />
+                </Link>
+                <Link className="lib-btn lib-btn-sm" to="/data">Explorer</Link>
+                <Link className="lib-btn lib-btn-sm" to="/reports">Reports</Link>
+              </div>
+            </>
+          ) : heroItem ? (
+            <>
+              <div className="lib-spot-top">
+                <span className="lib-spot-pill">
+                  <span className="lib-pulse-dot" aria-hidden="true" />
+                  Recent Project
+                </span>
+                <span className="lib-spot-meta lib-mono">{formatRelativeTime(heroItem.modified)}</span>
+              </div>
+              <div className="lib-spot-preview" onClick={() => setInspectId(heroItem.id)} title="Click to Quick Preview">
+                <ProjectThumb id={heroItem.id} name={heroItem.name} modified={heroItem.modified} />
+              </div>
+              <div className="lib-spot-details">
+                <div className="lib-spot-title">
+                  <strong>{heroItem.name}</strong>
+                  <span className="lib-mono">{heroItem.curves ?? 0} curves · {heroItem.points ?? 0} pts</span>
+                </div>
+                {heroItem.curveList?.length > 0 && (
+                  <div className="lib-spot-curves">
+                    {heroItem.curveList.slice(0, 3).map((c, idx) => (
+                      <span key={idx} className="lib-spot-curve-chip">
+                        <i style={{ background: c.color || 'var(--lib-accent)' }} />
+                        {c.name}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div className="lib-spot-foot">
+                <button type="button" className="lib-btn lib-btn-sm lib-btn-primary lib-btn-sheen" disabled={busy} onClick={() => open(heroItem.id)}>
+                  <span>Continue in Studio</span>
+                  <ArrowRight size={13} />
+                </button>
+                <button type="button" className="lib-btn lib-btn-sm" onClick={() => setInspectId(heroItem.id)}>
+                  <Eye size={13} /> Preview
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="lib-spot-empty">
+              <AnimatedCurveArt />
+              <strong>Ready for your first plot</strong>
+              <span>Import an image, PDF, or Engauge .dig file to start digitizing.</span>
+            </div>
           )}
-          <button
-            type="button"
-            className="lib-btn lib-btn-primary lib-btn-sheen lib-magnetic"
-            disabled={busy}
-            onMouseMove={handleMagneticMove}
-            onMouseLeave={handleMagneticLeave}
-            onClick={() => { if (discard()) { clear(); navigate('/studio') } }}
-          >
-            <FilePlus2 size={15} aria-hidden="true" />
-            <span>New Project</span>
-          </button>
         </div>
-      </header>
+      </section>
 
       {error && <p className="lib-alert" role="alert">{error}</p>}
       {busy && <p className="lib-footer-note" role="status">Opening project…</p>}
-
-      {image && (
-        <section className="lib-active-banner" aria-label="Active session">
-          <div className="lib-active-info">
-            <strong>Active session: {record?.name || image.filename}{project.dirty ? ' • Unsaved' : ''}</strong>
-            <span className="lib-mono">{image.width}×{image.height} px · {activeCurves.length} curve{activeCurves.length === 1 ? '' : 's'} · {activePoints} pts</span>
-          </div>
-          <Link className="lib-btn lib-btn-primary lib-btn-sheen" to="/studio">
-            <span>Resume in Studio</span>
-            <ArrowRight size={15} aria-hidden="true" />
-          </Link>
-        </section>
-      )}
 
       {visibleItems.length > 0 && (
         <div className="lib-command-dock">
@@ -1597,7 +1767,7 @@ export default function Projects({ project, image, setImage, opening }) {
         </section>
       ) : (
         <section className="lib-section" key={`${sectionTab}-${view}-${groupByDate}`} role="tabpanel" aria-label={sectionTab === 'pinned' ? 'Pinned projects' : 'All projects'}>
-          {heroItem && (
+          {false && heroItem && (
             <article
               className="lib-hero-card lib-spotlight"
               style={{ '--card-glow': heroItem.colors?.[0] || 'var(--lib-accent)' }}
@@ -2057,6 +2227,82 @@ export default function Projects({ project, image, setImage, opening }) {
                 ))}
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {pdfModal && (
+        <div className="lib-modal-backdrop" onClick={() => !pdfModal.importing && setPdfModal(null)}>
+          <div className="lib-modal lib-pdf-modal" role="dialog" aria-modal="true" aria-label="PDF Figure Extractor" onClick={e => e.stopPropagation()}>
+            <div className="lib-pdf-head">
+              <div>
+                <h3>PDF Figure Extractor</h3>
+                <p>
+                  Found <strong>{pdfModal.figures.length}</strong> figure{pdfModal.figures.length === 1 ? '' : 's'} across {pdfModal.pages} page{pdfModal.pages === 1 ? '' : 's'} in <em>{pdfModal.filename}</em>
+                </p>
+              </div>
+              <button type="button" className="lib-btn lib-btn-icon" disabled={pdfModal.importing} onClick={() => setPdfModal(null)} aria-label="Close">
+                <X size={16} />
+              </button>
+            </div>
+            <div className="lib-pdf-bar">
+              <button
+                type="button"
+                className="lib-btn lib-btn-sm"
+                onClick={() => setPdfModal(m => ({ ...m, selected: m.figures.map(f => f.id) }))}
+              >
+                Select all ({pdfModal.figures.length})
+              </button>
+              <button
+                type="button"
+                className="lib-btn lib-btn-sm"
+                onClick={() => setPdfModal(m => ({ ...m, selected: [] }))}
+              >
+                Clear
+              </button>
+              <span className="lib-pdf-count">{pdfModal.selected.length} selected</span>
+            </div>
+            <div className="lib-pdf-grid">
+              {pdfModal.figures.map(fig => {
+                const checked = pdfModal.selected.includes(fig.id)
+                return (
+                  <button
+                    key={fig.id}
+                    type="button"
+                    className={`lib-pdf-card${checked ? ' is-checked' : ''}`}
+                    onClick={() => setPdfModal(m => ({
+                      ...m,
+                      selected: checked ? m.selected.filter(id => id !== fig.id) : [...m.selected, fig.id],
+                    }))}
+                  >
+                    <div className="lib-pdf-thumb">
+                      <img src={fig.thumbnail} alt={fig.suggestedName} />
+                      <span className={`lib-pdf-check${checked ? ' is-on' : ''}`}>
+                        {checked && <Check size={12} />}
+                      </span>
+                      <span className="lib-pdf-page">p.{fig.page}</span>
+                    </div>
+                    <div className="lib-pdf-meta">
+                      <strong>{fig.suggestedName}</strong>
+                      <span>{fig.width} × {fig.height} px</span>
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
+            <div className="lib-modal-actions">
+              <button type="button" className="lib-btn lib-btn-sm" disabled={pdfModal.importing} onClick={() => setPdfModal(null)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="lib-btn lib-btn-sm lib-btn-primary"
+                disabled={pdfModal.importing || pdfModal.selected.length === 0}
+                onClick={importSelectedPdfFigures}
+              >
+                {pdfModal.importing ? 'Importing…' : `Import ${pdfModal.selected.length} Figure${pdfModal.selected.length === 1 ? '' : 's'}`}
+              </button>
+            </div>
           </div>
         </div>
       )}

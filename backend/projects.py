@@ -186,7 +186,9 @@ def library():
             points = 0
             colors = []
             curve_list = []
+            sparkline = []
             calibrated = False
+            all_xy = []
             for p in item.pages.values():
                 if any(len(s.points) >= REQUIRED[s.mode] for s in p.systems):
                     calibrated = True
@@ -199,12 +201,30 @@ def library():
                             colors.append(c.color)
                         if len(curve_list) < 8:
                             curve_list.append({"name": c.name, "color": c.color, "points": n_pts})
+                        if n_pts >= 2 and len(all_xy) < 3:
+                            step = max(1, n_pts // 26)
+                            sampled = c.points[::step]
+                            if sampled[-1] != c.points[-1]:
+                                sampled = [*sampled, c.points[-1]]
+                            all_xy.append((c.color or "#4c3b99", sampled))
+            if all_xy:
+                try:
+                    raw_src = base64.b64decode(item.source.encode(), validate=True)
+                    with Image.open(io.BytesIO(raw_src)) as im:
+                        iw, ih = im.size
+                except Exception:
+                    xs = [pt[0] for _, pts in all_xy for pt in pts]
+                    ys = [pt[1] for _, pts in all_xy for pt in pts]
+                    iw, ih = max(1.0, max(xs)), max(1.0, max(ys))
+                for col, pts in all_xy:
+                    norm = [[round(x / max(1, iw), 4), round(y / max(1, ih), 4)] for x, y in pts]
+                    sparkline.append({"color": col, "pts": norm})
             st = path.stat()
             entries.append(dict(
                 id=path.stem, name=item.name, filename=item.filename,
                 modified=st.st_mtime, size=st.st_size, pages=len(item.pages),
                 curves=curves, points=points, calibrated=calibrated,
-                colors=colors, curveList=curve_list,
+                colors=colors, curveList=curve_list, sparkline=sparkline,
             ))
         except (OSError, ValueError, HTTPException):
             continue
@@ -362,6 +382,102 @@ class Replacement(BaseModel):
     page: Page
     before: tuple[int,int]
     after: tuple[int,int]
+
+
+def _extract_pdf_figures_sync(raw: bytes, filename: str = "paper.pdf"):
+    import pymupdf
+
+    if not raw or len(raw) > MAX_BYTES:
+        raise ValueError("PDF file is empty or exceeds the 25 MiB limit.")
+    try:
+        doc = pymupdf.open(stream=raw, filetype="pdf")
+    except Exception as exc:
+        raise ValueError("Could not open PDF document.") from exc
+
+    figures = []
+    seen_xrefs = set()
+    stem = re.sub(r"\.pdf$", "", Path(filename or "paper").name, flags=re.IGNORECASE).strip() or "Paper"
+    stem = re.sub(r'[<>:"/\\|?*\x00-\x1f\x7f]+', "_", stem)[:48]
+
+    try:
+        page_count = min(len(doc), 40)
+        for p_idx in range(page_count):
+            page = doc[p_idx]
+            for img_info in page.get_images(full=True):
+                xref = img_info[0]
+                if xref in seen_xrefs:
+                    continue
+                seen_xrefs.add(xref)
+                try:
+                    pix = pymupdf.Pixmap(doc, xref)
+                    if pix.width < 120 or pix.height < 120:
+                        continue
+                    if pix.n - pix.alpha > 3:  # CMYK -> RGB
+                        pix = pymupdf.Pixmap(pymupdf.csRGB, pix)
+                    png_bytes = pix.tobytes("png")
+                    if len(png_bytes) > MAX_BYTES:
+                        continue
+                    # Build a compact thumbnail for fast modal preview
+                    im = Image.open(io.BytesIO(png_bytes)).convert("RGB")
+                    thumb = im.copy()
+                    thumb.thumbnail((360, 260))
+                    tbuf = io.BytesIO()
+                    thumb.save(tbuf, format="PNG", optimize=True)
+                    figures.append({
+                        "id": f"p{p_idx + 1}-x{xref}",
+                        "page": p_idx + 1,
+                        "width": pix.width,
+                        "height": pix.height,
+                        "kind": "embedded",
+                        "suggestedName": f"{stem} — Fig p{p_idx + 1}.{len(figures) + 1}",
+                        "thumbnail": "data:image/png;base64," + base64.b64encode(tbuf.getvalue()).decode("ascii"),
+                        "source": base64.b64encode(png_bytes).decode("ascii"),
+                    })
+                    if len(figures) >= 24:
+                        break
+                except Exception:
+                    continue
+            if len(figures) >= 24:
+                break
+
+        # Fallback for vector-only PDFs: render pages as selectable figure sheets (up to 12 pages)
+        if not figures and page_count > 0:
+            for p_idx in range(min(page_count, 12)):
+                page = doc[p_idx]
+                pix = page.get_pixmap(dpi=144, alpha=False)
+                png_bytes = pix.tobytes("png")
+                im = Image.open(io.BytesIO(png_bytes)).convert("RGB")
+                thumb = im.copy()
+                thumb.thumbnail((360, 260))
+                tbuf = io.BytesIO()
+                thumb.save(tbuf, format="PNG", optimize=True)
+                figures.append({
+                    "id": f"page-{p_idx + 1}",
+                    "page": p_idx + 1,
+                    "width": pix.width,
+                    "height": pix.height,
+                    "kind": "page-render",
+                    "suggestedName": f"{stem} — Page {p_idx + 1}",
+                    "thumbnail": "data:image/png;base64," + base64.b64encode(tbuf.getvalue()).decode("ascii"),
+                    "source": base64.b64encode(png_bytes).decode("ascii"),
+                })
+        return {"pages": len(doc), "figures": figures}
+    finally:
+        doc.close()
+
+
+@router.post("/extract-pdf-figures")
+async def extract_pdf_figures(request: Request, filename: str = "paper.pdf"):
+    raw = bytearray()
+    async for chunk in request.stream():
+        if len(raw) + len(chunk) > MAX_BYTES:
+            raise HTTPException(413, "PDF exceeds the 25 MiB limit.")
+        raw.extend(chunk)
+    try:
+        async with decode_lock:
+            return await asyncio.to_thread(_extract_pdf_figures_sync, bytes(raw), filename)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from error
 
 
 @router.post("/remap/page")

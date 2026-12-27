@@ -19,7 +19,7 @@ const defaults = {
   snapTolerance: 8, defaultBackground: 'original', canvasSurface: 'grid', zoomStep: 1.2,
   delimiter: ',', sampling: 'original', interpolation: 'linear',
   headerUnits: false, combined: false, extrapolate: false, missing: 'NaN',
-  uiDensity: 'default', reduceMotion: false,
+  uiDensity: 'default', reduceMotion: false, reportTheme: 'editorial',
 }
 const key = 'flowing.preferences'
 const themeKey = 'flowing.settings.theme'
@@ -139,6 +139,7 @@ function sanitizePreferences(raw) {
     ['interpolation', ['linear', 'cubic']],
     ['missing', ['NaN', '', 'null', 'NA']],
     ['uiDensity', ['compact', 'default', 'comfortable']],
+    ['reportTheme', ['editorial', 'monochrome', 'technical']],
   ]
   enumRules.forEach(([k, allowed]) => {
     const val = pick(raw[k], allowed)
@@ -472,6 +473,43 @@ function buildExportPreview(values) {
 function HeroStage({ tab, values }) {
   const [probe, setProbe] = useState({ x: 260, y: 92, snapped: true })
   const [copied, setCopied] = useState(false)
+  const [sampleProjects, setSampleProjects] = useState([])
+  const [selectedProjId, setSelectedProjId] = useState('sinusoid')
+  const [waveTick, setWaveTick] = useState({ phase: 0, amp: 0, mx: 260 })
+  const waveState = useRef({ hovering: false, amp: 0, phase: 0, mx: 260, raf: 0 })
+
+  useEffect(() => {
+    request('projects')
+      .then(r => r.json())
+      .then(list => { if (Array.isArray(list)) setSampleProjects(list.filter(p => p.sparkline?.length)) })
+      .catch(() => {})
+    return () => { if (waveState.current.raf) cancelAnimationFrame(waveState.current.raf) }
+  }, [])
+
+  function kickWaveLoop() {
+    const ws = waveState.current
+    if (ws.raf) return
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ||
+      document.documentElement.getAttribute('data-reduce-motion') === 'true'
+    if (reduced) return
+    let last = performance.now()
+    function step(now) {
+      const dt = Math.min(0.05, (now - last) / 1000)
+      last = now
+      const target = ws.hovering ? 1 : 0
+      ws.amp += (target - ws.amp) * Math.min(1, dt * (ws.hovering ? 7 : 5))
+      ws.phase += dt * 4.2
+      if (!ws.hovering && ws.amp < 0.008) {
+        ws.amp = 0
+        ws.raf = 0
+        setWaveTick({ phase: ws.phase, amp: 0, mx: ws.mx })
+        return
+      }
+      setWaveTick({ phase: ws.phase, amp: ws.amp, mx: ws.mx })
+      ws.raf = requestAnimationFrame(step)
+    }
+    ws.raf = requestAnimationFrame(step)
+  }
 
   if (tab === 'canvas') {
     const bg = values.canvasSurface === 'dark' ? '#121521' : values.canvasSurface === 'light' ? '#ffffff' : '#f3f2f9'
@@ -575,36 +613,229 @@ function HeroStage({ tab, values }) {
   }
 
   if (tab === 'coordinates') {
-    const isPolar = values.coordMode === 'polar'
+    const mode = values.coordMode || 'cartesian'
+    const gxCount = Math.max(2, Math.min(20, Math.round(values.x || 5)))
+    const gyCount = Math.max(2, Math.min(16, Math.round(values.y || 4)))
+
+    const x0 = 54, x1 = 480, y0 = 152, y1 = 22
+    const xW = x1 - x0
+    const yH = y0 - y1
+
+    function makeAxisTicks(scale, count, start, span, isY = false) {
+      if (scale === 'log') {
+        return [0, 1, 2, 3].map(p => ({
+          pos: isY ? start - (p / 3) * span : start + (p / 3) * span,
+          label: `10^${p}`,
+        }))
+      }
+      if (scale === 'date') {
+        const labels = ['Jan 24', 'Apr 24', 'Jul 24', 'Oct 24']
+        return labels.map((label, i) => ({
+          pos: isY ? start - (i / 3) * span : start + (i / 3) * span,
+          label,
+        }))
+      }
+      if (scale === 'dms') {
+        const labels = ['0°00\'', '15°30\'', '31°00\'', '46°30\'']
+        return labels.map((label, i) => ({
+          pos: isY ? start - (i / 3) * span : start + (i / 3) * span,
+          label,
+        }))
+      }
+      const stepLabel = Math.max(1, Math.ceil(count / (isY ? 5 : 6)))
+      return Array.from({ length: count + 1 }, (_, i) => ({
+        pos: isY ? start - (i / count) * span : start + (i / count) * span,
+        label: i % stepLabel === 0 || i === count ? String(i) : '',
+      }))
+    }
+
+    const xTicks = makeAxisTicks(values.scaleX, gxCount, x0, xW, false)
+    const yTicks = makeAxisTicks(values.scaleY, gyCount, y0, yH, true)
+    const xSubLog = values.scaleX === 'log'
+      ? [0, 1, 2].flatMap(d => [2, 3, 5, 7].map(m => x0 + ((d + Math.log10(m)) / 3) * xW))
+      : []
+    const ySubLog = values.scaleY === 'log'
+      ? [0, 1, 2].flatMap(d => [2, 3, 5, 7].map(m => y0 - ((d + Math.log10(m)) / 3) * yH))
+      : []
+
+    const polarAngles = values.angleUnit === 'rad'
+      ? ['0', 'π/2', 'π', '3π/2']
+      : ['0°', '90°', '180°', '270°']
+    const polarRings = Math.max(2, Math.min(8, gyCount))
+    const polarSpokes = Math.max(4, Math.min(16, gxCount))
+    const topLabel = values.clockwise ? polarAngles[3] : polarAngles[1]
+    const botLabel = values.clockwise ? polarAngles[1] : polarAngles[3]
+
     return (
       <section className="stage-frame" aria-label="Coordinates and axes live stage">
         <div className="stage-canvas-wrap">
           <svg className="stage-svg" viewBox="0 0 520 185">
-            {isPolar ? (
+            {mode === 'polar' ? (
               <g>
-                {values.visible && [26, 52, 78].map(r => (
-                  <circle key={r} cx="260" cy="92" r={r} fill="none" stroke={values.color} strokeOpacity="0.4" strokeWidth="1" />
+                {values.visible && (
+                  <g stroke={values.color} strokeOpacity="0.45" strokeWidth="1">
+                    {Array.from({ length: polarRings }, (_, i) => (
+                      <circle key={i} cx="260" cy="92" r={((i + 1) / polarRings) * 72} fill="none" />
+                    ))}
+                    {Array.from({ length: polarSpokes }, (_, i) => {
+                      const a = (i / polarSpokes) * Math.PI * 2
+                      return (
+                        <line
+                          key={i}
+                          x1="260"
+                          y1="92"
+                          x2={260 + Math.cos(a) * 72}
+                          y2={92 + Math.sin(a) * 72}
+                          strokeDasharray="3 3"
+                          strokeOpacity="0.32"
+                        />
+                      )
+                    })}
+                  </g>
+                )}
+                <circle cx="260" cy="92" r="72" fill="none" stroke="var(--st-border-strong)" strokeWidth="1" strokeDasharray="3 3" />
+                <line x1="176" y1="92" x2="344" y2="92" stroke={values.checkerColor} strokeWidth={values.checkerWidth} />
+                <line x1="260" y1="16" x2="260" y2="168" stroke={values.checkerColor} strokeWidth={values.checkerWidth} />
+                <path
+                  d={values.clockwise ? 'M 304 92 A 44 44 0 0 1 260 136' : 'M 304 92 A 44 44 0 0 0 260 48'}
+                  fill="none"
+                  stroke="var(--st-accent)"
+                  strokeWidth="2"
+                  strokeDasharray="4 3"
+                />
+                <polygon
+                  points={values.clockwise ? '260,136 268,131 267,140' : '260,48 268,53 267,44'}
+                  fill="var(--st-accent)"
+                />
+                <circle cx="260" cy="92" r="4.5" fill={values.checkerColor} stroke="#ffffff" strokeWidth="1.2" />
+                <circle cx="332" cy="92" r="4" fill={values.checkerColor} stroke="#ffffff" strokeWidth="1.2" />
+                <g fill="var(--st-ink-muted)" fontSize="10.5" fontFamily="ui-monospace, monospace" fontWeight="600">
+                  <text x="350" y="96" textAnchor="start">{polarAngles[0]}</text>
+                  <text x="260" y="13" textAnchor="middle">{topLabel}</text>
+                  <text x="170" y="96" textAnchor="end">{polarAngles[2]}</text>
+                  <text x="260" y="180" textAnchor="middle">{botLabel}</text>
+                </g>
+              </g>
+            ) : mode === 'floating' ? (
+              <g>
+                {/* Floating / Affine 3-point tilted coordinate frame */}
+                {values.visible && (
+                  <g stroke={values.color} strokeOpacity="0.4" strokeWidth="1">
+                    {Array.from({ length: Math.min(8, gxCount) }, (_, i) => {
+                      const t = (i + 1) / Math.min(8, gxCount)
+                      const ax = 112 + t * 296, ay = 148 - t * 24
+                      const bx = 76 + t * 296, by = 46 - t * 24
+                      return <line key={`fx-${i}`} x1={ax} y1={ay} x2={bx} y2={by} />
+                    })}
+                    {Array.from({ length: Math.min(6, gyCount) }, (_, i) => {
+                      const t = (i + 1) / Math.min(6, gyCount)
+                      const ax = 112 - t * 36, ay = 148 - t * 102
+                      const bx = 408 - t * 36, by = 124 - t * 102
+                      return <line key={`fy-${i}`} x1={ax} y1={ay} x2={bx} y2={by} />
+                    })}
+                  </g>
+                )}
+                {/* Dashed affine reference triangle connecting 3 arbitrary calibration points */}
+                <polygon
+                  points="112,148 408,124 76,46"
+                  fill={values.checkerColor}
+                  fillOpacity="0.06"
+                  stroke={values.checkerColor}
+                  strokeWidth="1.2"
+                  strokeDasharray="5 4"
+                  strokeOpacity="0.6"
+                />
+                <path
+                  d="M76 46 L112 148 L408 124"
+                  fill="none"
+                  stroke={values.checkerColor}
+                  strokeWidth={values.checkerWidth}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <circle cx="112" cy="148" r="5" fill={values.checkerColor} stroke="#ffffff" strokeWidth="1.4" />
+                <circle cx="408" cy="124" r="5" fill={values.checkerColor} stroke="#ffffff" strokeWidth="1.4" />
+                <circle cx="76" cy="46" r="5" fill={values.checkerColor} stroke="#ffffff" strokeWidth="1.4" />
+                <g fill="var(--st-ink-muted)" fontSize="10" fontFamily="ui-monospace, monospace" fontWeight="600">
+                  <text x="112" y="168" textAnchor="middle">P1 (x₁, y₁)</text>
+                  <text x="418" y="128" textAnchor="start">P2 (x₂, y₂)</text>
+                  <text x="76" y="34" textAnchor="middle">P3 (x₃, y₃)</text>
+                </g>
+              </g>
+            ) : mode === 'bar' ? (
+              <g>
+                {/* Scale bar 2-point length calibration */}
+                {values.visible && (
+                  <g stroke={values.color} strokeOpacity="0.34" strokeWidth="1">
+                    {Array.from({ length: Math.min(10, gxCount) }, (_, i) => {
+                      const px = 64 + (i / Math.min(10, gxCount)) * 392
+                      return <line key={`bx-${i}`} x1={px} y1="22" x2={px} y2="162" strokeDasharray="3 3" />
+                    })}
+                    {Array.from({ length: Math.min(6, gyCount) }, (_, i) => {
+                      const py = 26 + (i / Math.min(6, gyCount)) * 132
+                      return <line key={`by-${i}`} x1="64" y1={py} x2="456" y2={py} strokeDasharray="3 3" />
+                    })}
+                  </g>
+                )}
+                {/* Subtle sample feature silhouette above scale bar */}
+                <path
+                  d="M110 88 C165 38, 250 112, 315 56 C352 28, 396 58, 412 76"
+                  fill="none"
+                  stroke="var(--st-border-strong)"
+                  strokeWidth="2"
+                  strokeDasharray="4 4"
+                />
+                {/* Caliper scale bar with end caps and midpoint ticks */}
+                <line x1="120" y1="128" x2="400" y2="128" stroke={values.checkerColor} strokeWidth={Math.max(2, values.checkerWidth)} strokeLinecap="round" />
+                <line x1="120" y1="114" x2="120" y2="142" stroke={values.checkerColor} strokeWidth={values.checkerWidth} />
+                <line x1="400" y1="114" x2="400" y2="142" stroke={values.checkerColor} strokeWidth={values.checkerWidth} />
+                {[0.25, 0.5, 0.75].map((f, i) => (
+                  <line key={i} x1={120 + f * 280} y1="122" x2={120 + f * 280} y2="134" stroke={values.checkerColor} strokeWidth="1.2" strokeOpacity="0.7" />
                 ))}
-                <line x1="150" y1="92" x2="370" y2="92" stroke={values.checkerColor} strokeWidth={values.checkerWidth} />
-                <line x1="260" y1="12" x2="260" y2="172" stroke={values.checkerColor} strokeWidth={values.checkerWidth} />
-                <circle cx="260" cy="92" r="4" fill={values.checkerColor} />
+                <circle cx="120" cy="128" r="5" fill={values.checkerColor} stroke="#ffffff" strokeWidth="1.4" />
+                <circle cx="400" cy="128" r="5" fill={values.checkerColor} stroke="#ffffff" strokeWidth="1.4" />
+                <g fill="var(--st-ink-muted)" fontSize="10.5" fontFamily="ui-monospace, monospace" fontWeight="600">
+                  <text x="260" y="114" textAnchor="middle" fill={values.checkerColor}>Known length = {values.x} units</text>
+                  <text x="120" y="160" textAnchor="middle">Point A</text>
+                  <text x="400" y="160" textAnchor="middle">Point B</text>
+                </g>
               </g>
             ) : (
               <g>
                 {values.visible && (
-                  <g stroke={values.color} strokeOpacity="0.38" strokeWidth="1">
-                    {(values.scaleX === 'log' ? [90, 145, 225, 335, 465] : [110, 190, 270, 350, 430]).map(x => (
-                      <line key={x} x1={x} y1="18" x2={x} y2="162" />
+                  <g stroke={values.color} strokeWidth="1">
+                    {xTicks.slice(1).map((t, i) => (
+                      <line key={`gx-${i}`} x1={t.pos} y1={y1} x2={t.pos} y2={y0} strokeOpacity="0.46" />
                     ))}
-                    {(values.scaleY === 'log' ? [34, 68, 114, 146] : [42, 76, 110, 144]).map(y => (
-                      <line key={y} x1="42" y1={y} x2="482" y2={y} />
+                    {xSubLog.map((px, i) => (
+                      <line key={`gxs-${i}`} x1={px} y1={y1} x2={px} y2={y0} strokeOpacity="0.2" strokeDasharray="2 3" />
+                    ))}
+                    {yTicks.slice(1).map((t, i) => (
+                      <line key={`gy-${i}`} x1={x0} y1={t.pos} x2={x1} y2={t.pos} strokeOpacity="0.46" />
+                    ))}
+                    {ySubLog.map((py, i) => (
+                      <line key={`gys-${i}`} x1={x0} y1={py} x2={x1} y2={py} strokeOpacity="0.2" strokeDasharray="2 3" />
                     ))}
                   </g>
                 )}
-                <path d="M42 18V162H482" fill="none" stroke={values.checkerColor} strokeWidth={values.checkerWidth} />
-                <circle cx="42" cy="162" r="4.5" fill={values.checkerColor} />
-                <circle cx="482" cy="162" r="4.5" fill={values.checkerColor} />
-                <circle cx="42" cy="18" r="4.5" fill={values.checkerColor} />
+                <g stroke={values.checkerColor} strokeWidth="1.2" strokeOpacity="0.7">
+                  {xTicks.map((t, i) => <line key={`tx-${i}`} x1={t.pos} y1={y0} x2={t.pos} y2={y0 + 5} />)}
+                  {xSubLog.map((px, i) => <line key={`txs-${i}`} x1={px} y1={y0} x2={px} y2={y0 + 3} strokeOpacity="0.4" />)}
+                  {yTicks.map((t, i) => <line key={`ty-${i}`} x1={x0 - 5} y1={t.pos} x2={x0} y2={t.pos} />)}
+                  {ySubLog.map((py, i) => <line key={`tys-${i}`} x1={x0 - 3} y1={py} x2={x0} y2={py} strokeOpacity="0.4" />)}
+                </g>
+                <g fill="var(--st-ink-muted)" fontSize="9.5" fontFamily="ui-monospace, monospace">
+                  {xTicks.map((t, i) => t.label ? (
+                    <text key={`lx-${i}`} x={t.pos} y={y0 + 16} textAnchor="middle">{t.label}</text>
+                  ) : null)}
+                  {yTicks.map((t, i) => t.label ? (
+                    <text key={`ly-${i}`} x={x0 - 8} y={t.pos + 3} textAnchor="end">{t.label}</text>
+                  ) : null)}
+                </g>
+                <path d={`M${x0} ${y1}V${y0}H${x1}`} fill="none" stroke={values.checkerColor} strokeWidth={values.checkerWidth} strokeLinecap="round" strokeLinejoin="round" />
+                <circle cx={x0} cy={y0} r="4.5" fill={values.checkerColor} stroke="#ffffff" strokeWidth="1.2" />
+                <circle cx={x1} cy={y0} r="4.5" fill={values.checkerColor} stroke="#ffffff" strokeWidth="1.2" />
+                <circle cx={x0} cy={y1} r="4.5" fill={values.checkerColor} stroke="#ffffff" strokeWidth="1.2" />
               </g>
             )}
           </svg>
@@ -661,40 +892,172 @@ function HeroStage({ tab, values }) {
   }
 
   if (tab === 'extraction') {
-    const count = Math.max(5, Math.min(26, Math.round(230 / Math.max(1, values.spacing))))
+    const realProj = selectedProjId === 'sinusoid'
+      ? null
+      : (sampleProjects.find(p => p.id === selectedProjId) || sampleProjects[0] || null)
+
+    const count = Math.max(5, Math.min(34, Math.round(230 / Math.max(1, values.spacing))))
     const dots = Array.from({ length: count }, (_, i) => {
       const u = i / Math.max(1, count - 1)
       const x = 36 + u * 448
-      const y = 96 - Math.sin(u * Math.PI * 1.85) * 52
-      return [x, y]
+      const baseY = 96 - Math.sin(u * Math.PI * 1.85) * 52
+      let waveOffset = 0
+      let boost = 0
+      if (waveTick.amp > 0) {
+        const dist = Math.abs(x - waveTick.mx)
+        const proximity = Math.exp(-(dist * dist) / (2 * 95 * 95))
+        const travel = Math.sin(u * Math.PI * 3.4 - waveTick.phase) * (7.5 + proximity * 12)
+        const harmonic = Math.cos(u * Math.PI * 5.2 + waveTick.phase * 0.7) * (2.5 + proximity * 4)
+        waveOffset = (travel + harmonic) * waveTick.amp
+        boost = proximity * waveTick.amp
+      }
+      return [x, baseY + waveOffset, boost]
     })
     const accuracy = estimateSamplingAccuracy(values.spacing)
+    const contrast = (0.8 + (255 - values.threshold) / 255 * 0.75).toFixed(2)
+    const bright = (0.82 + values.threshold / 255 * 0.3).toFixed(2)
+    const stepSample = Math.max(1, Math.round(values.spacing / 7))
+
     return (
-      <section className="stage-frame" aria-label="Extraction sampling density stage">
-        <div className="stage-canvas-wrap">
-          <svg className="stage-svg" viewBox="0 0 520 185">
-            <path
-              d={dots.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ')}
-              fill="none"
-              stroke="var(--st-border-strong)"
-              strokeWidth="4.5"
-              strokeLinecap="round"
-            />
-            {dots.map(([x, y], i) => (
-              <circle key={i} cx={x} cy={y} r="3.8" fill="var(--st-accent)" stroke="var(--st-surface)" strokeWidth="1.4" />
-            ))}
-          </svg>
+      <section className="stage-frame" aria-label="Real-graph live extraction simulator">
+        <div className="stage-canvas-wrap stage-real-wrap">
+          {realProj ? (
+            <div className="stage-real-box">
+              <div className="stage-real-media">
+                <img
+                  src={`/api/projects/${realProj.id}/thumbnail?v=${Math.floor(realProj.modified || 0)}`}
+                  alt={realProj.name}
+                  className="stage-real-img"
+                  style={{ filter: `contrast(${contrast}) brightness(${bright})` }}
+                />
+                <svg className="stage-real-overlay" viewBox="0 0 1000 1000" preserveAspectRatio="none">
+                  {realProj.sparkline.map((trace, tIdx) => {
+                    const pts = trace.pts.map(([nx, ny]) => [nx * 1000, ny * 1000])
+                    const d = pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ')
+                    return (
+                      <g key={tIdx}>
+                        <path
+                          d={d}
+                          fill="none"
+                          stroke={trace.color || values.curveColor}
+                          strokeWidth="2.2"
+                          vectorEffect="non-scaling-stroke"
+                          strokeOpacity="0.9"
+                        />
+                        {pts.filter((_, i) => i % stepSample === 0 || i === pts.length - 1).map(([x, y], i) => (
+                          <circle
+                            key={i}
+                            cx={x.toFixed(1)}
+                            cy={y.toFixed(1)}
+                            r={Math.max(2.2, Math.min(4.8, values.size * 0.34))}
+                            vectorEffect="non-scaling-stroke"
+                            fill={trace.color || values.curveColor}
+                            stroke="#ffffff"
+                            strokeWidth="1.2"
+                          />
+                        ))}
+                      </g>
+                    )
+                  })}
+                </svg>
+              </div>
+              <span className="stage-real-badge">Live · {realProj.name}</span>
+            </div>
+          ) : (
+            (() => {
+              const grayTone = Math.round(60 + (values.threshold / 255) * 188)
+              const dotShade = Math.max(20, grayTone - 46)
+              const haloWidth = Math.max(4, Math.min(28, 4 + (values.tolerance / 442) * 24))
+              const pathD = dots.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ')
+              return (
+                <svg
+                  className="stage-svg is-interactive"
+                  viewBox="0 0 520 185"
+                  style={{ background: `rgb(${grayTone}, ${grayTone}, ${grayTone})` }}
+                  onPointerEnter={e => {
+                    const rect = e.currentTarget.getBoundingClientRect()
+                    waveState.current.mx = ((e.clientX - rect.left) / rect.width) * 520
+                    waveState.current.hovering = true
+                    kickWaveLoop()
+                  }}
+                  onPointerMove={e => {
+                    const rect = e.currentTarget.getBoundingClientRect()
+                    waveState.current.mx = ((e.clientX - rect.left) / rect.width) * 520
+                    if (!waveState.current.hovering) {
+                      waveState.current.hovering = true
+                      kickWaveLoop()
+                    }
+                  }}
+                  onPointerLeave={() => {
+                    waveState.current.hovering = false
+                    kickWaveLoop()
+                  }}
+                >
+                  <defs>
+                    <pattern id="fgThreshDots" width="14" height="14" patternUnits="userSpaceOnUse">
+                      <circle cx="7" cy="7" r="1.35" fill={`rgb(${dotShade}, ${dotShade}, ${dotShade})`} fillOpacity="0.65" />
+                    </pattern>
+                  </defs>
+                  <rect width="520" height="185" fill="url(#fgThreshDots)" />
+                  <path
+                    d={pathD}
+                    fill="none"
+                    stroke="var(--st-accent)"
+                    strokeOpacity={0.18 + waveTick.amp * 0.08}
+                    strokeWidth={haloWidth}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d={pathD}
+                    fill="none"
+                    stroke="#1e2230"
+                    strokeOpacity="0.55"
+                    strokeWidth="4"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  {dots.map(([x, y, boost], i) => (
+                    <circle
+                      key={i}
+                      cx={x}
+                      cy={y}
+                      r={4.1 + boost * 1.4}
+                      fill="var(--st-accent)"
+                      stroke="#ffffff"
+                      strokeWidth="1.5"
+                    />
+                  ))}
+                </svg>
+              )
+            })()
+          )}
         </div>
         <div className="stage-meta">
           <div className="stage-meta-head">
-            <h2>Automatic extraction</h2>
-            <p>Live accuracy simulator on a reference sinusoid — tune spacing vs. reconstruction error.</p>
+            <div className="stage-title-row">
+              <h2>Automatic extraction</h2>
+              {sampleProjects.length > 0 && (
+                <select
+                  className="stage-proj-select"
+                  aria-label="Test graph source"
+                  value={selectedProjId}
+                  onChange={e => setSelectedProjId(e.target.value)}
+                >
+                  <option value="sinusoid">Reference Sinusoid</option>
+                  {sampleProjects.slice(0, 6).map(p => (
+                    <option key={p.id} value={p.id}>Real: {p.name}</option>
+                  ))}
+                </select>
+              )}
+            </div>
+            <p>Tune threshold, tolerance &amp; spacing live directly on your real digitized graphs.</p>
           </div>
           <div className="stage-readouts">
             <div className="stage-readout"><span>Max curve error</span><strong>±{accuracy.maxPct < 0.01 ? accuracy.maxPct.toFixed(4) : accuracy.maxPct.toFixed(2)}%</strong></div>
             <div className="stage-readout"><span>Est. RMSE</span><strong>{accuracy.rmse.toFixed(3)} u</strong></div>
             <div className="stage-readout"><span>Sample points</span><strong>{accuracy.points} pts</strong></div>
-            <div className="stage-readout"><span>Similarity</span><strong>{Math.round(values.similarity * 100)}%</strong></div>
+            <div className="stage-readout"><span>Threshold / Tol</span><strong>{values.threshold} · ±{values.tolerance}</strong></div>
           </div>
         </div>
       </section>
@@ -756,6 +1119,24 @@ export default function Preferences({ focus }) {
   const saveTimer = useRef(null)
 
   useEffect(() => () => clearTimeout(saveTimer.current), [])
+
+  // Live sync when Graphia Flux updates preferences or theme from chat
+  useEffect(() => {
+    function onPrefsSync() {
+      const fresh = preferences()
+      set(fresh)
+      setPersisted(fresh)
+    }
+    function onThemeSync(e) {
+      if (e.detail) setTheme(e.detail)
+    }
+    window.addEventListener('fg-prefs-changed', onPrefsSync)
+    window.addEventListener('fg-theme-changed', onThemeSync)
+    return () => {
+      window.removeEventListener('fg-prefs-changed', onPrefsSync)
+      window.removeEventListener('fg-theme-changed', onThemeSync)
+    }
+  }, [])
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
@@ -1003,29 +1384,31 @@ export default function Preferences({ focus }) {
 
       {error && <p className="settings-alert" role="alert">{error}</p>}
 
-      <HeroStage tab={activeTab} values={values} />
+      <div className="settings-shell">
+        <nav className="stage-tabs settings-sidebar" aria-label="Settings categories">
+          {TABS.map(({ id, label, Icon, keys }) => {
+            const dimmed = q && !visibleTabs.some(t => t.id === id)
+            const hasMod = keys.some(k => values[k] !== persisted[k])
+            return (
+              <button
+                key={id}
+                type="button"
+                className={`stage-tab${activeTab === id ? ' is-active' : ''}`}
+                style={dimmed ? { opacity: 0.38 } : undefined}
+                onClick={() => setTab(id)}
+              >
+                <Icon size={15} aria-hidden="true" />
+                <span>{label}</span>
+                {hasMod && <span className="stage-tab-dot" aria-hidden="true" />}
+              </button>
+            )
+          })}
+        </nav>
 
-      <nav className="stage-tabs" aria-label="Settings categories">
-        {TABS.map(({ id, label, Icon, keys }) => {
-          const dimmed = q && !visibleTabs.some(t => t.id === id)
-          const hasMod = keys.some(k => values[k] !== persisted[k])
-          return (
-            <button
-              key={id}
-              type="button"
-              className={`stage-tab${activeTab === id ? ' is-active' : ''}`}
-              style={dimmed ? { opacity: 0.38 } : undefined}
-              onClick={() => setTab(id)}
-            >
-              <Icon size={15} aria-hidden="true" />
-              <span>{label}</span>
-              {hasMod && <span className="stage-tab-dot" aria-hidden="true" />}
-            </button>
-          )
-        })}
-      </nav>
+        <div className="settings-main-col">
+          <HeroStage tab={activeTab} values={values} />
 
-      <section className="control-deck" aria-label="Category controls">
+          <section className="control-deck" aria-label="Category controls">
         {q && visibleTabs.length === 0 ? (
           <div className="search-empty">
             <strong>No settings match “{query}”</strong>
@@ -1302,6 +1685,20 @@ export default function Preferences({ focus }) {
                 <Toggle checked={values.extrapolate} onChange={v => setField('extrapolate', v)} label="Allow extrapolation" />
               </SettingRow>
             )}
+            {matches('PDF Report theme editorial monochrome technical') && (
+              <SettingRow label="Default PDF report style" desc="Starting print theme used in Report Generator." modified={isModified('reportTheme')} onReset={() => resetField('reportTheme')} full>
+                <PillGroup
+                  options={[
+                    { id: 'editorial', label: 'Editorial' },
+                    { id: 'monochrome', label: 'Academic B&W' },
+                    { id: 'technical', label: 'Technical Slate' },
+                  ]}
+                  value={values.reportTheme || 'editorial'}
+                  onChange={v => setField('reportTheme', v)}
+                  label="Default PDF report style"
+                />
+              </SettingRow>
+            )}
           </div>
         )}
 
@@ -1476,7 +1873,9 @@ export default function Preferences({ focus }) {
         )}
         </>
         )}
-      </section>
+          </section>
+        </div>
+      </div>
     </main>
   )
 }

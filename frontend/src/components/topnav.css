@@ -16,9 +16,27 @@
   z-index: 60;
   width: 100%;
   background: var(--tn-bg);
-  backdrop-filter: blur(18px) saturate(1.35);
-  -webkit-backdrop-filter: blur(18px) saturate(1.35);
+  backdrop-filter: blur(18px) saturate(1.45);
+  -webkit-backdrop-filter: blur(18px) saturate(1.45);
   border-bottom: 1px solid var(--tn-border);
+}
+.fg-topnav::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1.5px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--tn-accent) 42%, transparent) 26%,
+    color-mix(in srgb, var(--tn-accent-2) 48%, transparent) 52%,
+    color-mix(in srgb, var(--tn-accent) 34%, transparent) 78%,
+    transparent 100%
+  );
+  opacity: 0.85;
 }
 
 :root[data-theme="sage"] .fg-topnav {
@@ -173,17 +191,18 @@
 }
 .fg-nav-link:hover { color: var(--tn-ink); }
 .fg-nav-link.is-active {
-  color: var(--tn-ink);
-  font-weight: 600;
+  color: var(--tn-accent);
+  font-weight: 650;
 }
 
 .fg-nav-indicator {
   position: absolute;
   left: 0;
   bottom: 0;
-  height: 2px;
-  border-radius: 2px 2px 0 0;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
   background: linear-gradient(90deg, var(--tn-accent), var(--tn-accent-2));
+  box-shadow: 0 -1px 12px color-mix(in srgb, var(--tn-accent-2) 55%, var(--tn-accent));
   opacity: 0;
   pointer-events: none;
   transition: transform .34s cubic-bezier(.22, 1, .36, 1), width .34s cubic-bezier(.22, 1, .36, 1), opacity .18s ease;

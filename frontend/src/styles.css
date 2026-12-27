@@ -501,3 +501,61 @@ h1, h2, p { overflow-wrap: anywhere; }
 :root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) main:not(.settings-page):not(.dashboard) :is(small, dt, p, footer, summary) {
   color: var(--muted);
 }
+
+/* ============================================================================
+   Dashboard Night Theme Adaptation (Obsidian, Forest, Espresso, AMOLED)
+   ============================================================================ */
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) body {
+  background-color: var(--fg-bg);
+  color: var(--fg-ink);
+}
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) .fluid-backdrop {
+  opacity: 0.28;
+  filter: saturate(0.75) brightness(0.75);
+}
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) .welcome em {
+  color: var(--fg-accent);
+}
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) .dashboard .card {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--tint) 16%, var(--fg-surface)), var(--fg-surface));
+  border-color: color-mix(in srgb, var(--tint) 28%, var(--fg-border));
+  color: var(--fg-ink);
+  box-shadow: var(--fg-shadow);
+}
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) .dashboard .card:hover {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--tint) 24%, var(--fg-surface-alt)), var(--fg-surface-alt));
+  border-color: color-mix(in srgb, var(--tint) 48%, var(--fg-border-strong));
+}
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) .dashboard .card-status {
+  background: color-mix(in srgb, var(--fg-surface-alt) 88%, transparent);
+  border-color: var(--fg-border);
+  color: var(--fg-ink);
+}
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) .dashboard .utilities .smart-link,
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) .dashboard .demo-trigger {
+  background: var(--fg-surface);
+  border-color: var(--fg-border);
+  color: var(--fg-ink);
+}
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) .demo-menu {
+  background: var(--fg-glass);
+  border-color: var(--fg-border-strong);
+  box-shadow: var(--fg-shadow-lg);
+}
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) .demo-item:hover {
+  background: var(--fg-surface-alt);
+}
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) .drop-hint code,
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) .drop-hint kbd {
+  background: var(--fg-surface-alt);
+  border-color: var(--fg-border-strong);
+  color: var(--fg-ink);
+}
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) .drop-overlay {
+  background: color-mix(in srgb, var(--fg-bg) 78%, transparent);
+}
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) .drop-overlay-box {
+  background: var(--fg-surface);
+  border-color: var(--fg-accent);
+  color: var(--fg-ink);
+}
