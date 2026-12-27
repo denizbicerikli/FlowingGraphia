@@ -40,6 +40,22 @@ body:has(.dashboard) {
   animation: fg-bg-flow 22s ease-in-out infinite alternate;
 }
 body:has(.dashboard)::before { opacity: 0; }
+body:has(.manage.library),
+body:has(.manage.opening) {
+  background: #f6f6f3;
+}
+body:has(.manage.library)::before,
+body:has(.manage.opening)::before {
+  display: none;
+}
+:root[data-theme="sage"] body:has(.manage.library),
+:root[data-theme="sage"] body:has(.manage.opening) {
+  background: #f3f5f1;
+}
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) body:has(.manage.library),
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) body:has(.manage.opening) {
+  background: var(--app-bg);
+}
 
 .tides-backdrop {
   position: fixed;
@@ -319,11 +335,11 @@ h1, h2, p { overflow-wrap: anywhere; }
 }
 
 .page-enter {
-  animation: fg-page-in .28s cubic-bezier(.22, 1, .36, 1) both;
+  animation: fg-page-in .28s cubic-bezier(.22, 1, .36, 1);
 }
 @keyframes fg-page-in {
   from { opacity: 0; transform: translateY(10px) scale(.992); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 1; transform: none; }
 }
 
 @media (max-width: 1020px) {

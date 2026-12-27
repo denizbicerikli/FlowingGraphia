@@ -1,6 +1,9 @@
 """Versioned, single-file library. Client names are labels, never filesystem paths."""
 import asyncio
 import base64
+import csv
+import io
+import json
 import os
 from pathlib import Path
 import re
@@ -9,9 +12,10 @@ from typing import Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Request, Response
+from PIL import Image
 from pydantic import BaseModel, Field, ValidationError
 
-from .calibration import Calibration, Point, REQUIRED
+from .calibration import Calibration, Point, REQUIRED, calibrate as build_transform
 from .analysis import DataOptions, FitOptions
 from .digitization import Drawing
 from .dig import convert_dig, write_dig
@@ -178,11 +182,63 @@ def library():
         try:
             path = existing(path.stem)
             item = Project.model_validate_json(path.read_bytes(), extra="forbid", strict=True)
-            entries.append(dict(id=path.stem, name=item.name, filename=item.filename,
-                                modified=path.stat().st_mtime))
+            curves = 0
+            points = 0
+            colors = []
+            curve_list = []
+            calibrated = False
+            for p in item.pages.values():
+                if any(len(s.points) >= REQUIRED[s.mode] for s in p.systems):
+                    calibrated = True
+                if p.drawing:
+                    curves += len(p.drawing.curves)
+                    for c in p.drawing.curves:
+                        n_pts = len(c.points)
+                        points += n_pts
+                        if c.color and c.color not in colors and len(colors) < 5:
+                            colors.append(c.color)
+                        if len(curve_list) < 8:
+                            curve_list.append({"name": c.name, "color": c.color, "points": n_pts})
+            st = path.stat()
+            entries.append(dict(
+                id=path.stem, name=item.name, filename=item.filename,
+                modified=st.st_mtime, size=st.st_size, pages=len(item.pages),
+                curves=curves, points=points, calibrated=calibrated,
+                colors=colors, curveList=curve_list,
+            ))
         except (OSError, ValueError, HTTPException):
             continue
     return sorted(entries, key=lambda item: -item["modified"])
+
+
+def render_thumbnail(project: Project) -> bytes:
+    raw = base64.b64decode(project.source.encode(), validate=True)
+    png, _ = import_image(raw, project.filename, project.number)
+    with Image.open(io.BytesIO(png)) as img:
+        img.thumbnail((440, 280), Image.Resampling.LANCZOS)
+        buf = io.BytesIO()
+        img.save(buf, format="PNG", optimize=True)
+        return buf.getvalue()
+
+
+@router.get("/{identifier}/thumbnail")
+async def project_thumbnail(identifier: str):
+    project = await checked(existing(identifier).read_bytes())
+    try:
+        async with decode_lock:
+            png = await asyncio.to_thread(render_thumbnail, project)
+    except Exception as error:
+        raise HTTPException(400, "Could not generate project preview.") from error
+    return Response(png, media_type="image/png", headers={"Cache-Control": "private, max-age=300"})
+
+
+@router.post("/{identifier}/duplicate")
+async def duplicate_project(identifier: str):
+    project = await checked(existing(identifier).read_bytes())
+    base = project.name.strip()
+    suffix = " copy"
+    project.name = (base[: 120 - len(suffix)].rstrip() or "Project") + suffix
+    return write_project(project, uuid4().hex)
 
 
 async def checked(raw):
@@ -221,6 +277,62 @@ async def download_dig(identifier: str):
         raise HTTPException(400,str(error)) from error
     return Response(content,media_type="application/octet-stream",
                     headers={"Content-Disposition":'attachment; filename="graph.dig"'})
+
+
+@router.get("/{identifier}/quick-export")
+async def quick_export_project(identifier: str, fmt: Literal["csv", "json"] = "csv"):
+    project = await checked(existing(identifier).read_bytes())
+    safe_name = re.sub(r"[^a-zA-Z0-9._-]+", "_", project.name).strip("_") or "project"
+    exported_curves = []
+    for page_key, page in project.pages.items():
+        if not page.drawing:
+            continue
+        sys_map = {s.id: s for s in page.systems}
+        for curve in page.drawing.curves:
+            transform = None
+            sys = sys_map.get(curve.system)
+            if sys and len(sys.points) >= REQUIRED[sys.mode]:
+                try:
+                    transform = build_transform(sys.model_copy(update={"width": 16384, "height": 16384}))
+                except Exception:
+                    transform = None
+            pts = []
+            for px, py in curve.points:
+                if transform is not None:
+                    try:
+                        dx, dy = transform.pixel_to_data((px, py))
+                        pts.append([float(dx), float(dy)])
+                        continue
+                    except Exception:
+                        pass
+                pts.append([px, py])
+            exported_curves.append({
+                "page": int(page_key),
+                "curve": curve.name,
+                "color": curve.color,
+                "calibrated": transform is not None,
+                "points": pts,
+            })
+
+    if fmt == "json":
+        body = json.dumps({"project": project.name, "filename": project.filename, "curves": exported_curves}, indent=2)
+        return Response(
+            body,
+            media_type="application/json",
+            headers={"Content-Disposition": f'attachment; filename="{safe_name}.json"'},
+        )
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["page", "curve", "x", "y", "calibrated"])
+    for c in exported_curves:
+        for x, y in c["points"]:
+            writer.writerow([c["page"], c["curve"], x, y, "yes" if c["calibrated"] else "no"])
+    return Response(
+        buf.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}.csv"'},
+    )
 
 
 @router.get("/{identifier}")

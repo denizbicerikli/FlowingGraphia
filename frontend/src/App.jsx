@@ -9,6 +9,7 @@ import Smart from './pages/Smart'
 import Reports from './pages/Reports'
 import { FolderOpen, ScanLine, ChartSpline, Wand, FileChartColumn, Settings2, Download, Upload, Sparkles, ChevronDown, RotateCcw } from 'lucide-react'
 import ReturnToDashboard from './components/ReturnToDashboard'
+import TopNav from './components/TopNav'
 
 const sections = [
   ['Digitization Studio','/studio','#ffe3d2', ScanLine],
@@ -568,7 +569,6 @@ function Dashboard({ image, setImage, project, onOpenCard, launching }) {
   const [cardTints, setCardTints] = useState(loadCardTints)
   const [brandAccent, setBrandAccent] = useState(loadBrandAccent)
   const busy = loading || project.busy
-  const activeError = error || project.error
   const hasCustomColors = Object.keys(cardTints).length > 0
 
   function paintAndOpenCard(path, newTint, newBrandInk, element) {
@@ -803,7 +803,11 @@ function Dashboard({ image, setImage, project, onOpenCard, launching }) {
     <p className={`drop-hint${launching ? ' is-fading' : ''}`}>
       Drop a graph image or <code>.fgp</code> / <code>.dig</code> file anywhere, or press <kbd>Ctrl</kbd>+<kbd>V</kbd> to open in Studio.
     </p>
-    {activeError && <p className="drop-alert" role="alert">{activeError}</p>}
+    {error && (
+      <p className="drop-alert" role="alert" onClick={() => setError('')} title="Click to dismiss" style={{ cursor: 'pointer' }}>
+        {error}
+      </p>
+    )}
     {(dragging || busy) && (
       <div className="drop-overlay" role="status" aria-live="polite">
         <div className="drop-overlay-box">
@@ -839,6 +843,10 @@ export default function App() {
       document.documentElement.setAttribute('data-reduce-motion', prefs.reduceMotion ? 'true' : 'false')
     } catch {}
   }, [])
+
+  useEffect(() => {
+    project.setError('')
+  }, [pathname])
 
   useEffect(() => clearTimers, [])
 
@@ -897,7 +905,7 @@ export default function App() {
   else if (route === '/smart') page = <Smart image={image} setImage={setImage} project={project} />
   else if (['/settings','/templates','/palettes'].includes(route)) page = <Preferences focus={route.slice(1)} />
   else if (['/studio','/diagrams','/new'].includes(route)) page = <Studio image={image} setImage={setImage} project={project} />
-  else if (route === '/projects' || route === '/open') page = <Projects opening={route==='/open'} project={project} image={image} />
+  else if (route === '/projects' || route === '/open') page = <Projects opening={route==='/open'} project={project} image={image} setImage={setImage} />
   else if (['/data','/charts','/exports'].includes(route)) page = <Explorer key={route} image={image}
     setImage={setImage} project={project} exporting={route === '/exports'} />
   else {
@@ -915,7 +923,8 @@ export default function App() {
   const isSubpage = route !== '' && route !== '/dashboard'
 
   return <>
-    <div key={isSubpage ? route : 'home'} className={isSubpage ? 'page-enter' : undefined}>
+    {isSubpage && <TopNav image={image} project={project} />}
+    <div key={isSubpage ? route : 'home'} className={isSubpage ? 'page-enter app-with-topnav' : undefined}>
       {page}
     </div>
     {transition && (

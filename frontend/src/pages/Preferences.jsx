@@ -856,12 +856,12 @@ export default function Preferences({ focus }) {
 
   function resetField(...fields) {
     const patch = {}
-    fields.forEach(f => { patch[f] = defaults[f] })
+    fields.forEach(f => { patch[f] = persisted[f] })
     save({ ...values, ...patch })
   }
 
   function isModified(...fields) {
-    return fields.some(f => values[f] !== defaults[f])
+    return fields.some(f => values[f] !== persisted[f])
   }
 
   async function restore(file) {
@@ -899,7 +899,7 @@ export default function Preferences({ focus }) {
   const shareCode = encodeShareCode(values)
   const currentThemeObj = THEMES.find(t => t.id === theme) || THEMES[0]
 
-  const modifiedCount = Object.keys(defaults).filter(k => k !== 'presets' && values[k] !== defaults[k]).length
+  const modifiedCount = Object.keys(defaults).filter(k => k !== 'presets' && values[k] !== persisted[k]).length
   const q = query.trim().toLowerCase()
   const matches = text => !q || text.toLowerCase().includes(q)
   const visibleTabs = q ? TABS.filter(t => matches(t.label + ' ' + t.keywords)) : TABS
@@ -1008,7 +1008,7 @@ export default function Preferences({ focus }) {
       <nav className="stage-tabs" aria-label="Settings categories">
         {TABS.map(({ id, label, Icon, keys }) => {
           const dimmed = q && !visibleTabs.some(t => t.id === id)
-          const hasMod = keys.some(k => values[k] !== defaults[k])
+          const hasMod = keys.some(k => values[k] !== persisted[k])
           return (
             <button
               key={id}
