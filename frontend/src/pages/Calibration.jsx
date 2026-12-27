@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Detect } from './Workspace'
+import { preferences } from './Preferences'
 
 const modes = {
   cartesian: ['Cartesian', ['XY', 'XY', 'XY'], 'Click three known ticks forming a triangle. Enter graph values below, or detect axes and check the bounds.'],
@@ -10,8 +11,18 @@ const modes = {
 const fields = { X: 'X', Y: 'Y', R: 'Radius', A: 'Angle', L: 'Length' }
 const scales = { linear: 'Linear', log: 'Log', date: 'Date/time', dms: 'DMS' }
 
-function fresh(name, mode = 'cartesian') {
-  return { id: crypto.randomUUID(), name, mode, sx: 'linear', sy: 'linear', unit: 'deg', clockwise: false, points: [] }
+function fresh(name, mode) {
+  const p = preferences()
+  return {
+    id: crypto.randomUUID(),
+    name,
+    mode: mode || p.coordMode || 'cartesian',
+    sx: p.scaleX || 'linear',
+    sy: p.scaleY || 'linear',
+    unit: p.angleUnit || 'deg',
+    clockwise: !!p.clockwise,
+    points: [],
+  }
 }
 
 export function emptyPage() {

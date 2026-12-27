@@ -8,6 +8,7 @@ import Manual, { Overlay, useManual } from './Manual'
 import Automatic, { ExtractionOverlay, useAutomatic } from './Automatic'
 import { ProjectBar, previewFile, changePage, WorkspaceHistory, pageData, restorePage, post } from './Projects'
 import { useWorkspace, WorkspaceLayer, WorkspaceTools } from './Workspace'
+import { preferences } from './Preferences'
 
 function Viewport({ image, choose, loading, page, save, calibrating, digitizing, automatic, setTool }) {
   const auto = useAutomatic(image, automatic, page, save)
@@ -56,7 +57,8 @@ function Viewport({ image, choose, loading, page, save, calibrating, digitizing,
       event.preventDefault()
       if (manual.gesture.current || auto.drag.current || workspace.drag.current) return
       const rect = node.getBoundingClientRect()
-      zoom(event.deltaY < 0 ? 1.2 : 1 / 1.2, event.clientX - rect.left, event.clientY - rect.top)
+      const factor = preferences().zoomStep || 1.2
+      zoom(event.deltaY < 0 ? factor : 1 / factor, event.clientX - rect.left, event.clientY - rect.top)
     }
     node.addEventListener('wheel', wheel, { passive: false })
     return () => node.removeEventListener('wheel', wheel)
@@ -129,7 +131,7 @@ function Viewport({ image, choose, loading, page, save, calibrating, digitizing,
       {workspace.message && <button onClick={()=>workspace.setMessage('')}>{workspace.message}</button>}
       {workspace.tool && <button onClick={()=>workspace.arm('')}>Cancel guide</button>}
     </fieldset>
-    <div className={calibrating || digitizing || auto.action || workspace.capture || workspace.tool ? 'surface placing' : 'surface'} ref={area}
+    <div className={`surface surface-${preferences().canvasSurface || 'grid'}${calibrating || digitizing || auto.action || workspace.capture || workspace.tool ? ' placing' : ''}`} ref={area}
       onPointerDown={e => {
         if (!image || loading || e.button !== 0 || !e.isPrimary) return
         e.currentTarget.setPointerCapture(e.pointerId)

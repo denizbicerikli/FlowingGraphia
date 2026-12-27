@@ -34,6 +34,9 @@
   background: radial-gradient(#dcd9ea 1px, transparent 1px) 0 0 / 18px 18px #f4f3fa;
   touch-action: none; user-select: none; cursor: grab;
 }
+main.studio .surface.surface-light { background: #ffffff; }
+main.studio .surface.surface-dark { background: radial-gradient(#34384e 1px, transparent 1px) 0 0 / 18px 18px #161824; }
+main.studio .surface.surface-grid { background: radial-gradient(#dcd9ea 1px, transparent 1px) 0 0 / 18px 18px #f4f3fa; }
 .surface:active { cursor: grabbing; }
 .surface img { position: absolute; top: 0; left: 0; transform-origin: top left; pointer-events: none; image-rendering: pixelated; }
 .studio .drop { padding: 32px; flex-direction: column; background: white; border: 2px dashed #ccc1ef; font-size: 18px; }
