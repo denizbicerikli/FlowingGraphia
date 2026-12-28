@@ -875,7 +875,7 @@ function Viewport({
                   />
                 ))}
               </svg>
-              <div className="stu-verify-pill" role="status">
+              <div className="stu-verify-pill" role="status" onPointerDown={e => e.stopPropagation()}>
                 <ShieldCheck size={14} />
                 <strong>Match {verifyData.confidence_pct}%</strong>
                 <span>{verifyData.mean_px_err} px avg · {verifyData.good} ok · {verifyData.warn} warn · {verifyData.bad} off</span>
@@ -904,7 +904,7 @@ function Viewport({
                   </g>
                 ))}
               </svg>
-              <div className="stu-dewarp-bar" role="status">
+              <div className="stu-dewarp-bar" role="status" onPointerDown={e => e.stopPropagation()}>
                 <span>Click 4 plot corners ({dewarpPts.length}/4)</span>
                 <button type="button" disabled={dewarpPts.length !== 4 || dewarpBusy} className="is-primary" onClick={applyPerspectiveDewarp}>
                   {dewarpBusy ? 'Dewarping…' : 'Apply Dewarp'}

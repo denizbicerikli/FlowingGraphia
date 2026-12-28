@@ -18,9 +18,11 @@ from backend.signal_lab import (
     export_research_bundle,
     export_xlsx_workbook,
     extract_vector_pdf_sync,
+    get_live_qr,
     run_data_audit,
     run_signal_lab,
     run_what_if,
+    verify_live_qr,
 )
 
 
@@ -161,6 +163,19 @@ class SignalLabTests(unittest.TestCase):
         self.assertAlmostEqual(fwd["y"], 26.0, places=4)
         inv = run_what_if(WhatIfRequest(x=xs, y=ys, mode="inverse", target=25.0))
         self.assertEqual(inv["roots"], [10.0])
+
+    def test_dynamic_5s_totp_qr_and_anti_screenshot(self):
+        live = get_live_qr()
+        self.assertTrue(live["qr_svg"].startswith("<svg"))
+        self.assertIn("https://flowing-graphia.onrender.com/?qr=", live["url"])
+        ET.fromstring(live["qr_svg"])
+        # Active token must pass
+        ok = verify_live_qr(live["token"])
+        self.assertTrue(ok["valid"])
+        # Old / fake screenshot token must fail
+        expired = verify_live_qr("000000000000")
+        self.assertFalse(expired["valid"])
+        self.assertEqual(expired["reason"], "expired")
 
 
 if __name__ == "__main__":

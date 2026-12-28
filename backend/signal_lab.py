@@ -1190,3 +1190,62 @@ def run_what_if(req: WhatIfRequest):
         "roots": clean_roots[:24],
         "range_y": [y_min, y_max],
     }
+
+
+# =============================================================================
+# Anti-Screenshot Dynamic 5-Second Rotating QR (HMAC-SHA256 TOTP)
+# =============================================================================
+QR_STEP_SECONDS = 5
+QR_PUBLIC_BASE = "https://flowing-graphia.onrender.com"
+_QR_HMAC_KEY = b"flowing-graphia-live-totp-v2-salt"
+
+
+def _qr_slot_token(slot: int) -> str:
+    import hashlib
+    import hmac
+
+    digest = hmac.new(_QR_HMAC_KEY, str(slot).encode("ascii"), hashlib.sha256).hexdigest()
+    return digest[:12]
+
+
+@router.get("/qr/live")
+def get_live_qr(base_url: str | None = None):
+    import time
+    from .qr_gen import qr_svg
+
+    now = time.time()
+    slot = int(now // QR_STEP_SECONDS)
+    token = _qr_slot_token(slot)
+    remaining_ms = int((QR_STEP_SECONDS - (now % QR_STEP_SECONDS)) * 1000)
+    # Use the public HTTPS site so any phone on Wi-Fi or 4G/5G opens immediately
+    clean_base = (base_url or QR_PUBLIC_BASE).rstrip("/")
+    if not clean_base.startswith(("https://", "http://")) or "127.0.0.1" in clean_base or "localhost" in clean_base:
+        clean_base = QR_PUBLIC_BASE
+    url = f"{clean_base}/?qr={token}"
+    return {
+        "token": token,
+        "slot": slot,
+        "url": url,
+        "step_seconds": QR_STEP_SECONDS,
+        "remaining_ms": max(200, remaining_ms),
+        "qr_svg": qr_svg(url),
+    }
+
+
+@router.get("/qr/verify")
+def verify_live_qr(token: str):
+    import hmac
+    import time
+
+    now = time.time()
+    cur_slot = int(now // QR_STEP_SECONDS)
+    # Accept current 5s slot and immediately preceding slot (handles 1-3s phone browser load time),
+    # while strictly rejecting any screenshot / forwarded QR older than ~10 seconds.
+    for s in (cur_slot, cur_slot - 1):
+        if hmac.compare_digest(token.strip(), _qr_slot_token(s)):
+            return {"valid": True, "slot": s}
+    return {
+        "valid": False,
+        "reason": "expired",
+        "message": "Bu QR kodun süresi doldu! Güvenlik gereği ekran görüntüsü veya eski QR kodlarla bağlantı kurulamaz. Lütfen ekrandaki 5 saniyede bir yenilenen canlı QR kodu okutun.",
+    }

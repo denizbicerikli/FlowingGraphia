@@ -3,10 +3,11 @@ import { Link, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import Projects, { previewFile, request, restorePage, useDocument, useProject } from './pages/Projects'
 import Preferences from './pages/Preferences'
 import { emptyPage } from './pages/Calibration'
-import { FolderOpen, ScanLine, ChartSpline, Wand, FileChartColumn, Settings2, Download, Upload, Sparkles, ChevronDown, ChevronRight, RotateCcw } from 'lucide-react'
+import { FolderOpen, ScanLine, ChartSpline, Wand, FileChartColumn, Settings2, Download, Upload, Sparkles, ChevronDown, ChevronRight, RotateCcw, QrCode, ShieldAlert } from 'lucide-react'
 import ReturnToDashboard from './components/ReturnToDashboard'
 import TopNav from './components/TopNav'
 import MobileNav from './components/MobileNav'
+import QrModal from './components/QrModal'
 import { pushSyncPatch, startRealtimeSync } from './syncClient'
 
 const Studio = lazy(() => import('./pages/Studio'))
@@ -572,6 +573,7 @@ function Dashboard({ image, setImage, project, onOpenCard, launching }) {
   const [error, setError] = useState('')
   const [demoOpen, setDemoOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
+  const [qrOpen, setQrOpen] = useState(false)
   const [exportProjects, setExportProjects] = useState([])
   const [exportTargetId, setExportTargetId] = useState('')
   const [demos, setDemos] = useState(fallbackDemos)
@@ -934,7 +936,17 @@ function Dashboard({ image, setImage, project, onOpenCard, launching }) {
         <Download size={15} aria-hidden="true" />
         <span>Download App</span>
       </Link>
+      <button
+        type="button"
+        className="smart-link demo-trigger"
+        title="Canlı 5 sn yenilenen QR Kod (Ekran görüntüsü korumalı)"
+        onClick={() => { setQrOpen(true); setDemoOpen(false); setExportOpen(false) }}
+      >
+        <QrCode size={15} aria-hidden="true" />
+        <span>Live QR</span>
+      </button>
     </div>
+    <QrModal open={qrOpen} onClose={() => setQrOpen(false)} />
     <div className={`welcome${launching ? ' is-fading' : ''}`}>
       <h1>Flowing <em style={{ color: brandAccent }}>Graphia</em></h1>
       <p>From curves to clarity.</p>
@@ -997,8 +1009,28 @@ export default function App() {
   const navigate = useNavigate()
   const [transition, setTransition] = useState(null)
   const [syncStatus, setSyncStatus] = useState('synced')
+  const [qrBlockedMsg, setQrBlockedMsg] = useState('')
   const timers = useRef([])
   const syncedProjRef = useRef(null)
+
+  // Anti-Screenshot Dynamic 5s QR Gate: verify ?qr=<token> on arrival
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const token = params.get('qr')
+    if (!token) return
+    fetch('/api/qr/verify?token=' + encodeURIComponent(token), { cache: 'no-store' })
+      .then(r => r.json())
+      .then(data => {
+        if (data?.valid) {
+          params.delete('qr')
+          const clean = window.location.pathname + (params.toString() ? '?' + params.toString() : '')
+          window.history.replaceState({}, '', clean)
+        } else {
+          setQrBlockedMsg(data?.message || 'Bu QR kodun süresi doldu! Lütfen ekrandaki canlı QR kodu okutun.')
+        }
+      })
+      .catch(() => {})
+  }, [])
 
   function clearTimers() {
     timers.current.forEach(clearTimeout)
@@ -1155,6 +1187,19 @@ export default function App() {
           <Route path="*" element={<ReturnToDashboard/>} />
         </Routes>
       </main>
+    )
+  }
+
+  if (qrBlockedMsg) {
+    return (
+      <div className="fg-qr-blocked" role="alert">
+        <div className="fg-qr-blocked-card">
+          <div className="fg-qr-blocked-ico"><ShieldAlert size={34} /></div>
+          <h1>QR Kodun Süresi Doldu</h1>
+          <p>{qrBlockedMsg}</p>
+          <span className="fg-qr-blocked-note">Ekran görüntüsü veya eski QR linkleri güvenlik gereği engellenir.</span>
+        </div>
+      </div>
     )
   }
 
