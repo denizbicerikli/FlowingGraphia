@@ -992,18 +992,53 @@ export default function App() {
     } catch {}
   }, [])
 
-  // Real-time Desktop <-> Mobile bidirectional sync (theme, preferences, pinned, tags, active project)
+  // Real-time Desktop <-> Mobile bidirectional sync (theme, preferences, library CRUD, active Studio project)
   useEffect(() => {
     return startRealtimeSync({
       onSyncStatus: setSyncStatus,
       onProjectSync: remoteId => {
+        if (remoteId === null) {
+          if (image && !project.dirty) {
+            syncedProjRef.current = null
+            project.clear(true)
+          }
+          return
+        }
         if (!remoteId || remoteId === syncedProjRef.current || remoteId === project.record?.id) return
         if (project.dirty || project.busy) return
         syncedProjRef.current = remoteId
-        project.open(remoteId, null, null)
+        project.open(remoteId, null, null, true)
+      },
+      onProjectEvent: ev => {
+        if (!ev) return
+        const pid = ev.project_id
+        if (ev.type === 'deleted') {
+          if (pid && project.record?.id === pid) {
+            syncedProjRef.current = null
+            project.clear(true)
+          }
+          return
+        }
+        if (ev.type === 'cleared') {
+          if (!project.dirty) {
+            syncedProjRef.current = null
+            project.clear(true)
+          }
+          return
+        }
+        if (ev.type === 'renamed') {
+          if (pid && project.record?.id === pid && ev.name) {
+            project.setRecord({ id: pid, name: ev.name })
+          }
+          return
+        }
+        if ((ev.type === 'saved' || ev.type === 'opened') && pid && !project.dirty && !project.busy) {
+          syncedProjRef.current = pid
+          project.open(pid, null, null, true)
+        }
       },
     })
-  }, [project.record?.id, project.dirty, project.busy])
+  }, [image, project.record?.id, project.dirty, project.busy])
 
   // Broadcast active project changes to Python /api/sync/state
   useEffect(() => {

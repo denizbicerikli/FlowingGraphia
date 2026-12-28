@@ -25,33 +25,53 @@ class SyncPatch(BaseModel):
     client_id: str | None = Field(default=None, max_length=64)
 
 
+def _default_state() -> dict[str, Any]:
+    return {
+        "version": 0,
+        "library_version": 0,
+        "updated_at": 0.0,
+        "theme": "light",
+        "preferences": {},
+        "active_project_id": None,
+        "active_route": "/",
+        "pinned": [],
+        "tags": {},
+        "last_client": "",
+        "last_event": None,
+    }
+
+
 def _read_state() -> dict[str, Any]:
     if not SYNC_FILE.is_file():
-        return {
-            "version": 0,
-            "updated_at": 0.0,
-            "theme": "light",
-            "preferences": {},
-            "active_project_id": None,
-            "active_route": "/",
-            "pinned": [],
-            "tags": {},
-            "last_client": "",
-        }
+        return _default_state()
     try:
-        return json.loads(SYNC_FILE.read_text(encoding="utf-8"))
+        data = json.loads(SYNC_FILE.read_text(encoding="utf-8"))
+        return {**_default_state(), **data}
     except Exception:
-        return {
-            "version": 0,
-            "updated_at": 0.0,
-            "theme": "light",
-            "preferences": {},
-            "active_project_id": None,
-            "active_route": "/",
-            "pinned": [],
-            "tags": {},
-            "last_client": "",
-        }
+        return _default_state()
+
+
+def notify_project_event(event_type: str, project_id: str | None = None, name: str | None = None) -> dict[str, Any]:
+    """Called by backend/projects.py whenever a project is saved, renamed, duplicated, or deleted."""
+    state = _read_state()
+    state["version"] = int(state.get("version", 0)) + 1
+    state["library_version"] = int(state.get("library_version", 0)) + 1
+    state["updated_at"] = round(time.time(), 3)
+    state["last_client"] = ""
+    state["last_event"] = {
+        "type": event_type,
+        "project_id": project_id,
+        "name": name,
+        "version": state["library_version"],
+        "at": state["updated_at"],
+    }
+    if event_type == "deleted" and project_id and state.get("active_project_id") == project_id:
+        state["active_project_id"] = None
+    try:
+        _write_state(state)
+    except Exception:
+        pass
+    return state
 
 
 def _write_state(state: dict[str, Any]) -> dict[str, Any]:

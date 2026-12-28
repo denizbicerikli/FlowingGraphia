@@ -9,12 +9,22 @@ const PINNED_KEY = 'flowing.pinnedProjects.v1'
 const TAGS_KEY = 'flowing.projectTags.v1'
 
 let lastVersion = 0
+let lastLibraryVersion = 0
 let channel = null
 try {
   if (typeof BroadcastChannel !== 'undefined') {
     channel = new BroadcastChannel('flowing-graphia-sync')
   }
 } catch {}
+
+export function broadcastProjectEvent(type, projectId = null, extra = {}) {
+  const event = { type, project_id: projectId, ...extra, client_id: CLIENT_ID, at: Date.now() }
+  try { channel?.postMessage({ type: 'project-event', event }) } catch {}
+  window.dispatchEvent(new CustomEvent('fg-library-changed', { detail: event }))
+  if (type === 'cleared') {
+    pushSyncPatch({ active_project_id: '' })
+  }
+}
 
 export function pushSyncPatch(patch) {
   const payload = { ...patch, client_id: CLIENT_ID }
@@ -70,10 +80,12 @@ export function applyRemoteState(state, onProjectSync) {
   }
   if (state.active_project_id && onProjectSync) {
     onProjectSync(state.active_project_id)
+  } else if (state.active_project_id === '' && onProjectSync) {
+    onProjectSync(null)
   }
 }
 
-export function startRealtimeSync({ onProjectSync, onSyncStatus }) {
+export function startRealtimeSync({ onProjectSync, onProjectEvent, onSyncStatus }) {
   let stopped = false
 
   async function pull(force = false) {
@@ -84,7 +96,19 @@ export function startRealtimeSync({ onProjectSync, onSyncStatus }) {
       const data = await res.json()
       if (stopped) return
       onSyncStatus?.('synced')
-      if (force || (data.version > lastVersion && data.last_client !== CLIENT_ID)) {
+      if (force) {
+        lastVersion = Math.max(lastVersion, data.version || 0)
+        lastLibraryVersion = Math.max(lastLibraryVersion, data.library_version || 0)
+        applyRemoteState(data, onProjectSync)
+        return
+      }
+      if ((data.library_version || 0) > lastLibraryVersion) {
+        lastLibraryVersion = data.library_version
+        const ev = data.last_event || { type: 'changed', project_id: null }
+        window.dispatchEvent(new CustomEvent('fg-library-changed', { detail: ev }))
+        onProjectEvent?.(ev)
+      }
+      if (data.version > lastVersion && data.last_client !== CLIENT_ID) {
         lastVersion = Math.max(lastVersion, data.version || 0)
         applyRemoteState(data, onProjectSync)
       }
@@ -94,7 +118,7 @@ export function startRealtimeSync({ onProjectSync, onSyncStatus }) {
   }
 
   pull(true)
-  const timer = setInterval(() => pull(false), 3000)
+  const timer = setInterval(() => pull(false), 1500)
 
   function onFocus() { pull(false) }
   function onThemeChange(e) { if (e.detail) pushSyncPatch({ theme: e.detail }) }
@@ -102,6 +126,9 @@ export function startRealtimeSync({ onProjectSync, onSyncStatus }) {
   function onBroadcast(ev) {
     if (ev.data?.type === 'sync-patch' && ev.data.payload?.client_id !== CLIENT_ID) {
       applyRemoteState(ev.data.payload, onProjectSync)
+    } else if (ev.data?.type === 'project-event' && ev.data.event?.client_id !== CLIENT_ID) {
+      window.dispatchEvent(new CustomEvent('fg-library-changed', { detail: ev.data.event }))
+      onProjectEvent?.(ev.data.event)
     }
   }
 

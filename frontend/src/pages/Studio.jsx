@@ -127,8 +127,12 @@ function Viewport({
   // Live-react to Settings changes (canvasSurface, zoomStep, checkerColor, snapTolerance, etc.)
   useEffect(() => {
     const bump = () => setPrefTick(t => t + 1)
+    window.addEventListener('fg-prefs-changed', bump)
     window.addEventListener('fg-preferences-changed', bump)
-    return () => window.removeEventListener('fg-preferences-changed', bump)
+    return () => {
+      window.removeEventListener('fg-prefs-changed', bump)
+      window.removeEventListener('fg-preferences-changed', bump)
+    }
   }, [])
 
   function edit(changes) {
@@ -848,10 +852,15 @@ export default function Studio({ image, setImage, project }) {
   }
 
   useEffect(() => {
-    request('projects')
-      .then(r => r.json())
-      .then(list => { if (Array.isArray(list)) setAllProjects(list) })
-      .catch(() => {})
+    const loadProjects = () => {
+      request('projects')
+        .then(r => r.json())
+        .then(list => { if (Array.isArray(list)) setAllProjects(list) })
+        .catch(() => {})
+    }
+    loadProjects()
+    window.addEventListener('fg-library-changed', loadProjects)
+    return () => window.removeEventListener('fg-library-changed', loadProjects)
   }, [image?.url, project.record?.id])
 
   async function open(file, number = 1, switching = false) {
