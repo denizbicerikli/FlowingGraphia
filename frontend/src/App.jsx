@@ -13,6 +13,7 @@ const Studio = lazy(() => import('./pages/Studio'))
 const Explorer = lazy(() => import('./pages/Explorer'))
 const Smart = lazy(() => import('./pages/Smart'))
 const Reports = lazy(() => import('./pages/Reports'))
+const DownloadPage = lazy(() => import('./pages/Download'))
 const AiCopilot = lazy(() => import('./components/AiCopilot'))
 
 const sections = [
@@ -878,6 +879,24 @@ function Dashboard({ image, setImage, project, onOpenCard, launching }) {
                   <strong>Flowing Graphia Backup (.fgp)</strong>
                   <span>Full lossless project with image &amp; curves</span>
                 </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="demo-item"
+                  onClick={() => triggerDirectDownload(`/api/projects/${exportTargetId}/export-xlsx`)}
+                >
+                  <strong>Excel Workbook (.xlsx)</strong>
+                  <span>Unit-labeled sheet + embedded live XY chart</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="demo-item"
+                  onClick={() => triggerDirectDownload(`/api/projects/${exportTargetId}/research-bundle`)}
+                >
+                  <strong>Research Bundle (.zip)</strong>
+                  <span>Jupyter Notebook (.ipynb) + CSV + BibTeX (.bib)</span>
+                </button>
                 <div className="export-hub-sep" />
                 <button
                   type="button"
@@ -911,6 +930,10 @@ function Dashboard({ image, setImage, project, onOpenCard, launching }) {
           </div>
         )}
       </div>
+      <Link to="/download" className="smart-link demo-trigger" title="Download Flowing Graphia for Windows, macOS, Linux & Mobile">
+        <Download size={15} aria-hidden="true" />
+        <span>Download App</span>
+      </Link>
     </div>
     <div className={`welcome${launching ? ' is-fading' : ''}`}>
       <h1>Flowing <em style={{ color: brandAccent }}>Graphia</em></h1>
@@ -1116,6 +1139,7 @@ export default function App() {
 
   let page
   if (route === '/reports') page = <Reports image={image} setImage={setImage} project={project} />
+  else if (route === '/download') page = <DownloadPage />
   else if (route === '/smart') page = <Smart image={image} setImage={setImage} project={project} />
   else if (['/settings','/templates','/palettes'].includes(route)) page = <Preferences focus={route.slice(1)} />
   else if (['/studio','/diagrams','/new'].includes(route)) page = <Studio image={image} setImage={setImage} project={project} />

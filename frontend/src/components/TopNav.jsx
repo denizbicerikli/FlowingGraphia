@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
-  ArrowRight, Check, CornerDownLeft, FileBarChart2, FolderKanban,
+  ArrowRight, Check, CornerDownLeft, Download, FileBarChart2, FolderKanban,
   Home, LineChart, Moon, Palette, ScanLine, Search, SlidersHorizontal, Smartphone, Sun, Wand2, X,
 } from 'lucide-react'
 import './topnav.css'
@@ -24,6 +24,7 @@ const NAV_ITEMS = [
   { label: 'Reports', to: '/reports', match: ['/reports'], icon: FileBarChart2, desc: 'Generate publication PDF reports' },
   { label: 'Library', to: '/projects', match: ['/projects', '/open'], icon: FolderKanban, desc: 'Browse saved .fgp & .dig projects' },
   { label: 'Settings', to: '/settings', match: ['/settings', '/templates', '/palettes'], icon: SlidersHorizontal, desc: 'Configure preferences & themes' },
+  { label: 'Download', to: '/download', match: ['/download'], icon: Download, desc: 'Desktop app launchers & Mobile PWA' },
 ]
 
 function readSavedTheme() {
