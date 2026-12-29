@@ -1245,3 +1245,212 @@ def verify_live_qr(token: str):
         "reason": "expired",
         "message": "Bu QR kodun süresi doldu! Güvenlik gereği ekran görüntüsü veya eski QR kodlarla bağlantı kurulamaz. Lütfen ekrandaki 5 saniyede bir yenilenen canlı QR kodu okutun.",
     }
+
+
+# =============================================================================
+# 100% Python Multi-Figure Academic Paper PDF Extractor (PyMuPDF + OpenCV)
+# =============================================================================
+def _rect_iou(a, b) -> float:
+    ix0 = max(a[0], b[0])
+    iy0 = max(a[1], b[1])
+    ix1 = min(a[2], b[2])
+    iy1 = min(a[3], b[3])
+    inter = max(0.0, ix1 - ix0) * max(0.0, iy1 - iy0)
+    if inter <= 0:
+        return 0.0
+    area_a = max(1e-6, (a[2] - a[0]) * (a[3] - a[1]))
+    area_b = max(1e-6, (b[2] - b[0]) * (b[3] - b[1]))
+    return inter / min(area_a, area_b)
+
+
+def _merge_boxes(boxes: list[list[float]], pad: float = 20.0) -> list[list[float]]:
+    merged = [list(b) for b in boxes]
+    changed = True
+    while changed:
+        changed = False
+        out: list[list[float]] = []
+        used = [False] * len(merged)
+        for i in range(len(merged)):
+            if used[i]:
+                continue
+            cur = list(merged[i])
+            used[i] = True
+            for j in range(i + 1, len(merged)):
+                if used[j]:
+                    continue
+                b = merged[j]
+                if not (
+                    cur[2] + pad < b[0]
+                    or b[2] + pad < cur[0]
+                    or cur[3] + pad < b[1]
+                    or b[3] + pad < cur[1]
+                ):
+                    cur[0] = min(cur[0], b[0])
+                    cur[1] = min(cur[1], b[1])
+                    cur[2] = max(cur[2], b[2])
+                    cur[3] = max(cur[3], b[3])
+                    used[j] = True
+                    changed = True
+            out.append(cur)
+        merged = out
+    return merged
+
+
+def _find_caption(blocks: list, rect: list[float]) -> str:
+    import re
+
+    x0, y0, x1, y1 = rect
+    best = ""
+    best_dist = 9999.0
+    for blk in blocks:
+        if len(blk) < 5:
+            continue
+        bx0, by0, bx1, by1, txt = blk[0], blk[1], blk[2], blk[3], str(blk[4]).strip()
+        if not txt:
+            continue
+        # Horizontal overlap with figure
+        if bx1 < x0 - 40 or bx0 > x1 + 40:
+            continue
+        clean = " ".join(txt.split())
+        if len(clean) > 220:
+            clean = clean[:217] + "..."
+        is_fig_label = bool(re.match(r"^(fig\.?|figure|şekil|sekil|chart|graph|plot)\s*\d*", clean, re.I))
+        # Check below figure first, then above
+        if y1 - 8 <= by0 <= y1 + 85:
+            dist = abs(by0 - y1) - (30 if is_fig_label else 0)
+            if dist < best_dist and (is_fig_label or len(clean) < 120):
+                best_dist = dist
+                best = clean
+        elif y0 - 75 <= by1 <= y0 + 8 and is_fig_label:
+            dist = abs(y0 - by1) - 10
+            if dist < best_dist:
+                best_dist = dist
+                best = clean
+    return best
+
+
+def extract_pdf_figures(raw: bytes, filename: str = "paper.pdf", max_pages: int = 25) -> dict[str, Any]:
+    import base64
+    import fitz  # PyMuPDF
+
+    if not raw or not raw[:5].startswith(b"%PDF"):
+        raise ValueError("Please upload a valid PDF file.")
+
+    doc = fitz.open(stream=raw, filetype="pdf")
+    try:
+        total_pages = len(doc)
+        scan_limit = min(total_pages, max_pages)
+        figures: list[dict[str, Any]] = []
+
+        for page_idx in range(scan_limit):
+            page = doc[page_idx]
+            pw, ph = float(page.rect.width), float(page.rect.height)
+            blocks = page.get_text("blocks")
+            candidates: list[tuple[list[float], str]] = []
+
+            # 1) Embedded raster images (figures, plots, micrographs)
+            seen_xrefs = set()
+            for img_info in page.get_images(full=True):
+                xref = img_info[0]
+                if xref in seen_xrefs:
+                    continue
+                seen_xrefs.add(xref)
+                for r in page.get_image_rects(xref):
+                    w, h = float(r.width), float(r.height)
+                    if w >= 85 and h >= 65 and not (w > pw * 0.96 and h > ph * 0.96 and total_pages > 1):
+                        candidates.append(([float(r.x0), float(r.y0), float(r.x1), float(r.y1)], "raster"))
+
+            # 2) Vector drawing clusters (Matplotlib / LaTeX / R / MATLAB plots)
+            draw_boxes: list[list[float]] = []
+            for d in page.get_drawings():
+                r = d.get("rect")
+                if not r:
+                    continue
+                w, h = float(r.width), float(r.height)
+                # Ignore full-page border frames and tiny hairlines
+                if w > pw * 0.95 and h > ph * 0.95:
+                    continue
+                if w < 1.5 and h < 1.5:
+                    continue
+                draw_boxes.append([float(r.x0), float(r.y0), float(r.x1), float(r.y1)])
+
+            if draw_boxes:
+                for cluster in _merge_boxes(draw_boxes, pad=22.0):
+                    cw = cluster[2] - cluster[0]
+                    ch = cluster[3] - cluster[1]
+                    if cw < 120 or ch < 80:
+                        continue
+                    aspect = cw / max(ch, 1.0)
+                    if aspect > 6.5 or aspect < 0.15:
+                        continue
+                    if any(_rect_iou(cluster, existing) > 0.45 for existing, _ in candidates):
+                        continue
+                    candidates.append((cluster, "vector"))
+
+            # Deduplicate overlapping boxes on the same page
+            unique: list[tuple[list[float], str]] = []
+            candidates.sort(key=lambda item: (item[0][1], item[0][0]))
+            for box, kind in candidates:
+                if any(_rect_iou(box, ex) > 0.55 for ex, _ in unique):
+                    continue
+                unique.append((box, kind))
+
+            # Fallback for single-plot pages where no sub-box was isolated
+            if not unique and total_pages <= 5:
+                unique.append(([0.0, 0.0, pw, ph], "page"))
+
+            for fig_idx, (box, kind) in enumerate(unique, start=1):
+                # Add generous padding so axis tick labels and titles stay intact
+                pad_x = 34.0 if kind == "vector" else 14.0
+                pad_top = 28.0 if kind == "vector" else 14.0
+                pad_bot = 36.0 if kind == "vector" else 14.0
+                clip = fitz.Rect(
+                    max(0.0, box[0] - pad_x),
+                    max(0.0, box[1] - pad_top),
+                    min(pw, box[2] + pad_x),
+                    min(ph, box[3] + pad_bot),
+                )
+                zoom = 2.2 if max(clip.width, clip.height) < 600 else 1.6
+                pix = page.get_pixmap(clip=clip, matrix=fitz.Matrix(zoom, zoom), alpha=False)
+                png_bytes = pix.tobytes("png")
+                b64 = base64.b64encode(png_bytes).decode("ascii")
+                caption = _find_caption(blocks, box)
+                figures.append({
+                    "id": f"p{page_idx + 1}_f{fig_idx}",
+                    "page": page_idx + 1,
+                    "index": fig_idx,
+                    "kind": kind,
+                    "width": pix.width,
+                    "height": pix.height,
+                    "caption": caption,
+                    "data_url": f"data:image/png;base64,{b64}",
+                })
+                if len(figures) >= 40:
+                    break
+            if len(figures) >= 40:
+                break
+
+        return {
+            "filename": filename,
+            "page_count": total_pages,
+            "scanned_pages": scan_limit,
+            "total": len(figures),
+            "figures": figures,
+        }
+    finally:
+        doc.close()
+
+
+@router.post("/pdf-figures")
+async def api_pdf_figures(request: Request, filename: str = "paper.pdf"):
+    raw = bytearray()
+    async for chunk in request.stream():
+        if len(raw) + len(chunk) > MAX_BYTES:
+            raise HTTPException(413, "PDF exceeds 25 MiB limit.")
+        raw.extend(chunk)
+    try:
+        return await asyncio.to_thread(extract_pdf_figures, bytes(raw), filename)
+    except ValueError as err:
+        raise HTTPException(400, str(err)) from err
+    except Exception as err:
+        raise HTTPException(400, f"Could not scan PDF figures: {err}") from err

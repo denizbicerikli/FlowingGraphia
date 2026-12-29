@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
-  BarChart3, Check, ChevronDown, Columns2, Crosshair, Download, Eye, EyeOff,
+  BarChart3, BookOpen, Check, ChevronDown, Columns2, Crosshair, Download, Eye, EyeOff,
   FolderOpen, Hand, ImagePlus, Layers, Maximize2, Minimize2, Minus,
   PenTool, Pipette, Plus, Ruler, Scan, Search, ShieldCheck, SlidersHorizontal,
   Sparkles, Trash2, Wand2,
@@ -13,6 +13,7 @@ import Automatic, { ExtractionOverlay, processImage, useAutomatic } from './Auto
 import { ProjectBar, previewFile, changePage, WorkspaceHistory, pageData, restorePage, post, request } from './Projects'
 import { useWorkspace, WorkspaceLayer, WorkspaceTools } from './Workspace'
 import { preferences } from './Preferences'
+import PaperFiguresModal from '../components/PaperFiguresModal'
 
 const OPACITY_STEPS = [1, 0.55, 0.2, 0]
 const LOUPE_ZOOMS = [4, 6, 8]
@@ -1073,6 +1074,7 @@ export default function Studio({ image, setImage, project }) {
     if (state?.tool) setTool(state.tool)
   }, [state?.tool])
   const [zen, setZen] = useState(() => typeof window !== 'undefined' && window.innerWidth <= 860)
+  const [paperOpen, setPaperOpen] = useState(false)
   const selectTool = nextTool => {
     setTool(nextTool)
     if (typeof window !== 'undefined' && window.innerWidth <= 860 && nextTool !== 'pan') {
@@ -1234,6 +1236,15 @@ export default function Studio({ image, setImage, project }) {
             <ChevronDown size={12} className="stu-proj-chev" />
             {project.dirty && <span className="stu-unsaved-dot" title="Unsaved changes" />}
           </div>
+          <button
+            type="button"
+            className="stu-bar-ghost"
+            disabled={loading}
+            onClick={() => setPaperOpen(true)}
+            title="Upload an academic PDF paper and extract all graphs/figures automatically"
+          >
+            <BookOpen size={14} /><span>Paper PDF</span>
+          </button>
 
           {image && (
             <>
@@ -1509,6 +1520,12 @@ export default function Studio({ image, setImage, project }) {
           )}
         </aside>
       )}
+      <PaperFiguresModal
+        open={paperOpen}
+        onClose={() => setPaperOpen(false)}
+        initialPdfFile={image?.filename?.toLowerCase().endsWith('.pdf') ? image.file : null}
+        onSelectFile={file => open(file)}
+      />
     </main>
   )
 }
