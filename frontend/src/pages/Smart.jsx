@@ -158,42 +158,133 @@ function ParameterPills({ settings: s }) {
   )
 }
 
+const ROI_HANDLES = [
+  { id: 'nw', cursor: 'nwse-resize' },
+  { id: 'n', cursor: 'ns-resize' },
+  { id: 'ne', cursor: 'nesw-resize' },
+  { id: 'e', cursor: 'ew-resize' },
+  { id: 'se', cursor: 'nwse-resize' },
+  { id: 's', cursor: 'ns-resize' },
+  { id: 'sw', cursor: 'nesw-resize' },
+  { id: 'w', cursor: 'ew-resize' },
+]
+
 function SourceViewport({ image, auto, busy }) {
+  const frameRef = useRef(null)
+  const editRef = useRef(null) // { mode: 'move'|'n'|'s'|'e'|'w'|'nw'|'ne'|'sw'|'se', startX, startY, orig: [l,t,r,b] }
+  const [draftRoi, setDraftRoi] = useState(null)
+
   function position(e) {
-    const rect = e.currentTarget.getBoundingClientRect()
+    const rect = (frameRef.current || e.currentTarget).getBoundingClientRect()
     return [
-      (e.clientX - rect.left) * image.width / rect.width,
-      (e.clientY - rect.top) * image.height / rect.height,
+      Math.max(0, Math.min(image.width, (e.clientX - rect.left) * image.width / rect.width)),
+      Math.max(0, Math.min(image.height, (e.clientY - rect.top) * image.height / rect.height)),
     ]
   }
-  const region = auto.box || auto.settings.roi
+
+  function startRoiEdit(e, mode) {
+    if (busy || !e.isPrimary || e.button !== 0) return
+    const current = draftRoi || auto.settings.roi
+    if (!current) return
+    e.stopPropagation()
+    e.preventDefault()
+    const [x, y] = position(e)
+    editRef.current = { mode, startX: x, startY: y, orig: [...current] }
+    frameRef.current?.setPointerCapture(e.pointerId)
+    setDraftRoi([...current])
+  }
+
+  function computeEditedRoi(x, y) {
+    const st = editRef.current
+    if (!st) return null
+    const MIN_SIZE = 12
+    const W = image.width
+    const H = image.height
+    let [l, t, r, b] = st.orig
+    const dx = x - st.startX
+    const dy = y - st.startY
+    const m = st.mode
+    if (m === 'move') {
+      const w = r - l
+      const h = b - t
+      l = Math.max(0, Math.min(W - w, l + dx))
+      t = Math.max(0, Math.min(H - h, t + dy))
+      r = l + w
+      b = t + h
+    } else {
+      if (m.includes('w')) l = Math.max(0, Math.min(r - MIN_SIZE, l + dx))
+      if (m.includes('e')) r = Math.min(W, Math.max(l + MIN_SIZE, r + dx))
+      if (m.includes('n')) t = Math.max(0, Math.min(b - MIN_SIZE, t + dy))
+      if (m.includes('s')) b = Math.min(H, Math.max(t + MIN_SIZE, b + dy))
+    }
+    return [Math.round(l), Math.round(t), Math.round(r), Math.round(b)]
+  }
+
+  const region = draftRoi || auto.box || auto.settings.roi
+  const canEdit = Boolean(!busy && !auto.box && region)
+
   return (
     <div className={`sm-viewport${busy ? ' is-scanning' : ''}`}>
       <div
+        ref={frameRef}
         className="sm-source-frame"
         onPointerDown={e => {
           if (busy || !e.isPrimary || e.button !== 0) return
           e.currentTarget.setPointerCapture(e.pointerId)
           auto.start(...position(e))
         }}
-        onPointerMove={e => auto.move(...position(e))}
-        onPointerUp={e => auto.move(...position(e), true)}
-        onLostPointerCapture={auto.stop}
+        onPointerMove={e => {
+          const [x, y] = position(e)
+          if (editRef.current) {
+            const next = computeEditedRoi(x, y)
+            if (next) setDraftRoi(next)
+            return
+          }
+          auto.move(x, y)
+        }}
+        onPointerUp={e => {
+          const [x, y] = position(e)
+          if (editRef.current) {
+            const next = computeEditedRoi(x, y)
+            editRef.current = null
+            setDraftRoi(null)
+            if (next) auto.change({ roi: next })
+            return
+          }
+          auto.move(x, y, true)
+        }}
+        onLostPointerCapture={() => {
+          if (editRef.current) {
+            editRef.current = null
+            setDraftRoi(null)
+          }
+          auto.stop()
+        }}
       >
         <img src={auto.displayURL} alt={image.filename} draggable={false} />
         {region && (
           <div
-            className="sm-roi-box"
+            className={`sm-roi-box${canEdit ? ' is-editable' : ''}`}
             style={{
               left: 100 * region[0] / image.width + '%',
               top: 100 * region[1] / image.height + '%',
               width: 100 * (region[2] - region[0]) / image.width + '%',
               height: 100 * (region[3] - region[1]) / image.height + '%',
             }}
+            onPointerDown={e => canEdit && startRoiEdit(e, 'move')}
           >
             <span className="sm-roi-tag">
               ROI {Math.round(region[2] - region[0])}×{Math.round(region[3] - region[1])} px
             </span>
+            {canEdit && ROI_HANDLES.map(h => (
+              <span
+                key={h.id}
+                className={`sm-roi-handle is-${h.id}`}
+                style={{ cursor: h.cursor }}
+                onPointerDown={e => startRoiEdit(e, h.id)}
+                title="Drag to resize ROI"
+              />
+            ))}
           </div>
         )}
         {busy && <div className="sm-scan-beam" aria-hidden="true" />}

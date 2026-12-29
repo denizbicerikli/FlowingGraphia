@@ -341,13 +341,14 @@ main.smart-page .sm-quick-card:hover .sm-quick-arrow { color: var(--sm-accent); 
   cursor: crosshair;
   user-select: none;
   border-radius: 8px;
-  overflow: hidden;
+  overflow: visible;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
 }
 .sm-source-frame img {
   max-width: 100%;
   max-height: 38vh;
   display: block;
+  border-radius: 8px;
   pointer-events: none;
 }
 .sm-roi-box {
@@ -356,7 +357,58 @@ main.smart-page .sm-quick-card:hover .sm-quick-arrow { color: var(--sm-accent); 
   border: 2px dashed var(--sm-accent);
   background: color-mix(in srgb, var(--sm-accent) 9%, transparent);
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.72);
+  box-sizing: border-box;
 }
+.sm-roi-box.is-editable {
+  pointer-events: auto;
+  cursor: move;
+}
+.sm-roi-handle {
+  position: absolute;
+  z-index: 3;
+  background: #ffffff;
+  border: 2px solid var(--sm-accent);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  transition: transform 0.1s ease, background-color 0.1s ease;
+}
+.sm-roi-handle:hover {
+  background: var(--sm-accent);
+  transform: scale(1.22);
+}
+/* 4 corner handles */
+.sm-roi-handle.is-nw,
+.sm-roi-handle.is-ne,
+.sm-roi-handle.is-sw,
+.sm-roi-handle.is-se {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+}
+.sm-roi-handle.is-nw { top: -6px; left: -6px; }
+.sm-roi-handle.is-ne { top: -6px; right: -6px; }
+.sm-roi-handle.is-sw { bottom: -6px; left: -6px; }
+.sm-roi-handle.is-se { bottom: -6px; right: -6px; }
+/* 4 side handles (centered pills along top, bottom, left, right edges) */
+.sm-roi-handle.is-n,
+.sm-roi-handle.is-s {
+  width: 24px;
+  height: 8px;
+  border-radius: 999px;
+  left: 50%;
+  margin-left: -12px;
+}
+.sm-roi-handle.is-n { top: -5px; }
+.sm-roi-handle.is-s { bottom: -5px; }
+.sm-roi-handle.is-e,
+.sm-roi-handle.is-w {
+  width: 8px;
+  height: 24px;
+  border-radius: 999px;
+  top: 50%;
+  margin-top: -12px;
+}
+.sm-roi-handle.is-e { right: -5px; }
+.sm-roi-handle.is-w { left: -5px; }
 .sm-roi-tag {
   position: absolute;
   top: 6px;
@@ -366,6 +418,7 @@ main.smart-page .sm-quick-card:hover .sm-quick-arrow { color: var(--sm-accent); 
   background: rgba(15, 18, 28, 0.82);
   color: #ffffff;
   font: 600 10.5px/1.2 ui-monospace, monospace;
+  pointer-events: none;
 }
 .sm-scan-beam {
   position: absolute;
