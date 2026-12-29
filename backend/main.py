@@ -28,7 +28,7 @@ from .analysis import Analysis, AnalysisView, analyze
 from .exports import Export, export_text
 from .recommendations import analyze_preview
 from .science import Science, run
-from .workspace import LayerRequest, Overlay, Preferences, geometry, detect_axes, layer
+from .workspace import LayerRequest, Overlay, Preferences, geometry, detect_axes, smart_calibrate, layer
 
 PUBLIC_MODE = os.getenv("PUBLIC_MODE", "").strip().lower() in {"1", "true", "yes"}
 
@@ -157,6 +157,7 @@ def health():
 @app.post("/api/recommendations")
 @app.post("/api/clean")
 @app.post("/api/axes")
+@app.post("/api/smart-calibrate")
 async def process_image(request: Request, settings: str = Query(max_length=4096)):
     try:
         cleaning = request.url.path.endswith("/clean")
@@ -176,6 +177,8 @@ async def process_image(request: Request, settings: str = Query(max_length=4096)
                 operation = clean_preview
             elif request.url.path.endswith("/axes"):
                 operation = detect_axes
+            elif request.url.path.endswith("/smart-calibrate"):
+                operation = smart_calibrate
             return await asyncio.to_thread(operation, data, options)
     except ValueError as error:
         raise HTTPException(400, str(error)) from error

@@ -1,4 +1,8 @@
 """Image-space guides and calibrated overlay geometry."""
+import base64
+import json
+import math
+import re
 from typing import Literal
 
 import cv2
@@ -159,6 +163,123 @@ def detect_axes(data, settings=None):
     if not (left-w*.05 <= x < right and top < y <= bottom+h*.05):
         return rotated_axes(mask)
     return [[x,y], [right,y], [x,top]]
+
+
+def _fmt_bound(value: float) -> str:
+    if abs(value) < 1e-12:
+        return "0"
+    if abs(value - round(value)) < 1e-9 and abs(value) < 1e9:
+        return str(int(round(value)))
+    return f"{value:.6g}"
+
+
+def _read_axis_bounds_vision(rgb_image) -> dict | None:
+    """Use Gemini Vision (if GEMINI_API_KEY is configured) to read axis bounds, units, and scale."""
+    from .agent import _post_json, _read_env_gemini_key
+
+    api_key = _read_env_gemini_key()
+    if not api_key:
+        return None
+    h, w = rgb_image.shape[:2]
+    scale = min(1.0, 1024.0 / max(h, w))
+    resized = cv2.resize(rgb_image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1.0 else rgb_image
+    bgr = cv2.cvtColor(resized, cv2.COLOR_RGB2BGR)
+    ok, buf = cv2.imencode(".jpg", bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
+    if not ok:
+        return None
+    b64 = base64.b64encode(buf.tobytes()).decode("ascii")
+    prompt = (
+        "Inspect this 2D scientific graph carefully. Read the exact numeric tick values at the "
+        "leftmost and rightmost ends of the X-axis (xMin, xMax) and the bottommost and topmost ends "
+        "of the Y-axis (yMin, yMax). Also read the short physical unit strings if shown (e.g. 's', 'mV', 'Hz', 'MPa', or '') "
+        "and detect whether each axis scale is 'linear' or 'log'. "
+        "Return ONLY a valid raw JSON object with no markdown fences and no explanation: "
+        '{"xMin": 0, "xMax": 6, "yMin": 0, "yMax": 50, "xUnit": "s", "yUnit": "mV", "sx": "linear", "sy": "linear"}'
+    )
+    payload = {
+        "contents": [{
+            "role": "user",
+            "parts": [
+                {"text": prompt},
+                {"inline_data": {"mime_type": "image/jpeg", "data": b64}},
+            ],
+        }],
+        "generationConfig": {"temperature": 0.0},
+    }
+    raw_text = ""
+    for model in ("gemini-3.5-flash-lite", "gemini-2.5-flash"):
+        try:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+            data = _post_json(url, payload, timeout=18.0)
+            candidates = data.get("candidates") or []
+            parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
+            raw_text = "".join(p.get("text", "") for p in parts).strip()
+            if raw_text:
+                break
+        except Exception:
+            continue
+    if not raw_text:
+        return None
+    match = re.search(r"\{[\s\S]*\}", raw_text)
+    if not match:
+        return None
+    try:
+        parsed = json.loads(match.group(0))
+        x_min = float(parsed["xMin"])
+        x_max = float(parsed["xMax"])
+        y_min = float(parsed["yMin"])
+        y_max = float(parsed["yMax"])
+    except (KeyError, TypeError, ValueError, json.JSONDecodeError):
+        return None
+    if not all(math.isfinite(v) for v in (x_min, x_max, y_min, y_max)):
+        return None
+    if abs(x_max - x_min) < 1e-12 or abs(y_max - y_min) < 1e-12:
+        return None
+    sx = "log" if str(parsed.get("sx", "linear")).lower() == "log" and x_min > 0 and x_max > 0 else "linear"
+    sy = "log" if str(parsed.get("sy", "linear")).lower() == "log" and y_min > 0 and y_max > 0 else "linear"
+    x_unit = str(parsed.get("xUnit") or "").strip()[:28]
+    y_unit = str(parsed.get("yUnit") or "").strip()[:28]
+    return {
+        "xMin": x_min,
+        "xMax": x_max,
+        "yMin": y_min,
+        "yMax": y_max,
+        "xUnit": x_unit,
+        "yUnit": y_unit,
+        "sx": sx,
+        "sy": sy,
+    }
+
+
+def smart_calibrate(data, settings=None):
+    """Detect Cartesian axes via OpenCV and auto-read numeric bounds/units via Gemini Vision."""
+    rgb = read_preview(data)
+    pixels = detect_axes(data, settings)
+    bounds = _read_axis_bounds_vision(rgb)
+    if bounds:
+        ox, oy = pixels[0]
+        rx, ry = pixels[1]
+        tx, ty = pixels[2]
+        points = [
+            {"slot": 0, "x": float(ox), "y": float(oy), "a": _fmt_bound(bounds["xMin"]), "b": _fmt_bound(bounds["yMin"])},
+            {"slot": 1, "x": float(rx), "y": float(ry), "a": _fmt_bound(bounds["xMax"]), "b": _fmt_bound(bounds["yMin"])},
+            {"slot": 2, "x": float(tx), "y": float(ty), "a": _fmt_bound(bounds["xMin"]), "b": _fmt_bound(bounds["yMax"])},
+        ]
+        return {
+            "pixels": pixels,
+            "bounds": bounds,
+            "points": points,
+            "source": "opencv+gemini",
+        }
+    return {
+        "pixels": pixels,
+        "bounds": None,
+        "points": [
+            {"slot": slot, "x": float(px), "y": float(py), "a": "", "b": ""}
+            for slot, (px, py) in enumerate(pixels)
+        ],
+        "source": "opencv-only",
+    }
 
 
 def ticks(low, high, step, origin=0, limit=250):

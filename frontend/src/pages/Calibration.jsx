@@ -68,6 +68,7 @@ export function pointLimit(system) {
 export default function Calibration({
   image, page, save, edit, status,
   checkMode = false, setCheckMode, checkPoint = null, setCheckPoint,
+  autoCalMap = null, onAutoMap, dataToSmartPixel,
 }) {
   const { systems, active } = page
   const system = systems[active]
@@ -75,6 +76,9 @@ export default function Calibration({
   const [, roles, hint] = modes[mode]
   const [trueX, setTrueX] = useState('')
   const [trueY, setTrueY] = useState('')
+  const [placeX, setPlaceX] = useState('')
+  const [placeY, setPlaceY] = useState('')
+  const [placeErr, setPlaceErr] = useState('')
 
   const isCalibrated = !status.error && points.length >= pointLimit(system)
 
@@ -123,6 +127,34 @@ export default function Calibration({
     edit({ points: points.map((p, i) => i === index ? { ...p, ...changes } : p) })
   }
 
+  function movePointToValue(index) {
+    const p = points[index]
+    if (!p || !dataToSmartPixel) return
+    const px = dataToSmartPixel(p.a, p.b)
+    if (!px) return
+    updatePoint(index, { x: px[0], y: px[1] })
+  }
+
+  function placeByValue() {
+    setPlaceErr('')
+    if (points.length >= pointLimit(system)) return
+    if (!dataToSmartPixel) {
+      setPlaceErr('Click Auto Calibrate first so axes are mapped.')
+      return
+    }
+    const px = dataToSmartPixel(placeX, placeY)
+    if (!px) {
+      setPlaceErr('Enter valid numeric X and Y values (or click Auto Calibrate first).')
+      return
+    }
+    const slot = [0, 1, 2, 3].find(n => !points.some(p => p.slot === n))
+    const next = [...points, { slot, x: px[0], y: px[1], a: placeX.trim(), b: placeY.trim() }]
+    next.sort((a, b) => a.slot - b.slot)
+    edit({ points: next })
+    setPlaceX('')
+    setPlaceY('')
+  }
+
   return <aside className="cal">
     <h2>Calibration</h2>
     <div className="row">
@@ -154,18 +186,38 @@ export default function Calibration({
     {mode!=='polar' && <div className="row">{['xUnit','yUnit'].map(k=><label key={k}>{k[0].toUpperCase()} unit
       <input maxLength={28} value={system[k]||''} placeholder="e.g. mm" onChange={e=>edit({[k]:e.target.value})}/>
     </label>)}</div>}
-    {mode==='cartesian' && <Detect key={system.id} image={image} edit={edit}/>}
+    {mode==='cartesian' && <Detect key={system.id} image={image} edit={edit} onAutoMap={onAutoMap}/>}
     <p>{hint} Drag markers to adjust. Shift-drag to pan.</p>
     <div className={status.error ? 'notice' : 'ready'}>{status.error || status.status || 'Checking…'}</div>
+    {mode === 'cartesian' && points.length < pointLimit(system) && autoCalMap?.bounds && (
+      <div className="reference" style={{ gap: '6px' }}>
+        <small style={{ fontWeight: 600 }}>Place point by X, Y value</small>
+        <div className="row">
+          <label>X <input type="number" step="any" placeholder="e.g. 0" value={placeX}
+            onChange={e => setPlaceX(e.target.value)}
+            onKeyDown={e => e.key === 'Enter' && placeByValue()} /></label>
+          <label>Y <input type="number" step="any" placeholder="e.g. 50" value={placeY}
+            onChange={e => setPlaceY(e.target.value)}
+            onKeyDown={e => e.key === 'Enter' && placeByValue()} /></label>
+          <button type="button" onClick={placeByValue} title="Place marker at this X, Y coordinate">Place</button>
+        </div>
+        {placeErr && <small style={{ color: 'var(--danger, #c53030)' }}>{placeErr}</small>}
+      </div>
+    )}
     {points.map((p, i) => <div key={p.slot} className="reference">
       <div className="row"><b>{p.slot + 1}</b><small>Image · {p.x.toFixed(2)}, {p.y.toFixed(2)} px</small>
+        {mode === 'cartesian' && autoCalMap?.bounds && (
+          <button type="button" title="Move marker on plot to entered X, Y value"
+            onClick={() => movePointToValue(i)}>◎</button>
+        )}
         <button className="danger" aria-label={'Remove point ' + (p.slot + 1)}
           onClick={() => edit({ points: points.filter((_, j) => j !== i) })}>×</button>
       </div>
       <div className="row">{[...roles[p.slot]].map(role => {
         const key = 'YA'.includes(role) ? 'b' : 'a'
         return <label key={role}>{fields[role]}<input aria-label={fields[role] + ' ' + (p.slot+1)}
-          value={p[key]} onChange={e => updatePoint(i, { [key]: e.target.value })} /></label>
+          value={p[key]} onChange={e => updatePoint(i, { [key]: e.target.value })}
+          onKeyDown={e => { if (e.key === 'Enter' && mode === 'cartesian' && autoCalMap?.bounds) movePointToValue(i) }} /></label>
       })}</div>
     </div>)}
     {isCalibrated && setCheckMode && (

@@ -9,7 +9,7 @@ import { Link, useLocation } from 'react-router-dom'
 import './studio.css'
 import Calibration, { emptyPage, pointLimit, useCalibration } from './Calibration'
 import Manual, { Overlay, useManual } from './Manual'
-import Automatic, { ExtractionOverlay, useAutomatic } from './Automatic'
+import Automatic, { ExtractionOverlay, processImage, useAutomatic } from './Automatic'
 import { ProjectBar, previewFile, changePage, WorkspaceHistory, pageData, restorePage, post, request } from './Projects'
 import { useWorkspace, WorkspaceLayer, WorkspaceTools } from './Workspace'
 import { preferences } from './Preferences'
@@ -330,6 +330,83 @@ function Viewport({
     setCursor({ x, y })
   }
 
+  // Smart Auto-Calibration map (cached per image URL for instant click->value & value->pixel)
+  const [autoCalMap, setAutoCalMap] = useState(null)
+  useEffect(() => {
+    setAutoCalMap(null)
+  }, [image?.url])
+  useEffect(() => {
+    if (!calibrating || !image?.url || autoCalMap?.url === image.url) return
+    const controller = new AbortController()
+    processImage(image, {}, 'smart-calibrate', controller.signal)
+      .then(res => {
+        if (!controller.signal.aborted && res?.bounds && res?.pixels?.length === 3) {
+          setAutoCalMap({ url: image.url, ...res })
+        }
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [calibrating, image?.url])
+
+  function _smartAffineFromMap(map) {
+    if (!map?.bounds || map?.pixels?.length !== 3) return null
+    const [[ox, oy], [rx, ry], [tx, ty]] = map.pixels
+    const { xMin, xMax, yMin, yMax, sx = 'linear', sy = 'linear' } = map.bounds
+    const encX = v => sx === 'log' ? Math.log10(v) : v
+    const decX = v => sx === 'log' ? Math.pow(10, v) : v
+    const encY = v => sy === 'log' ? Math.log10(v) : v
+    const decY = v => sy === 'log' ? Math.pow(10, v) : v
+    const u1x = rx - ox, u1y = ry - oy
+    const u2x = tx - ox, u2y = ty - oy
+    const det = u1x * u2y - u1y * u2x
+    if (Math.abs(det) < 1e-6) return null
+    const d1 = encX(xMax) - encX(xMin)
+    const d2 = encY(yMax) - encY(yMin)
+    return {
+      ox, oy, u1x, u1y, u2x, u2y, det, d1, d2,
+      x0: encX(xMin), y0: encY(yMin),
+      sx, sy, encX, decX, encY, decY,
+      xSpan: Math.abs(xMax - xMin),
+      ySpan: Math.abs(yMax - yMin),
+    }
+  }
+
+  function _niceValue(val, span) {
+    if (!Number.isFinite(val)) return ''
+    if (Math.abs(val) < span * 0.015) return '0'
+    const nearestInt = Math.round(val)
+    if (Math.abs(val - nearestInt) <= Math.max(span * 0.012, 1e-6)) return String(nearestInt)
+    return Number(val.toPrecision(4)).toString()
+  }
+
+  function pixelToSmartData(pxVal, pyVal) {
+    const m = _smartAffineFromMap(autoCalMap)
+    if (!m) return null
+    const dx = pxVal - m.ox, dy = pyVal - m.oy
+    const alpha = (dx * m.u2y - dy * m.u2x) / m.det
+    const beta = (m.u1x * dy - m.u1y * dx) / m.det
+    const xv = m.decX(m.x0 + alpha * m.d1)
+    const yv = m.decY(m.y0 + beta * m.d2)
+    return { a: _niceValue(xv, m.xSpan), b: _niceValue(yv, m.ySpan) }
+  }
+
+  function dataToSmartPixel(valX, valY) {
+    const nx = Number(valX), ny = Number(valY)
+    if (!Number.isFinite(nx) || !Number.isFinite(ny)) return null
+    const m = _smartAffineFromMap(autoCalMap)
+    if (!m) return null
+    if ((m.sx === 'log' && nx <= 0) || (m.sy === 'log' && ny <= 0)) return null
+    const alpha = (m.encX(nx) - m.x0) / m.d1
+    const beta = (m.encY(ny) - m.y0) / m.d2
+    const pxOut = m.ox + alpha * m.u1x + beta * m.u2x
+    const pyOut = m.oy + alpha * m.u1y + beta * m.u2y
+    if (!Number.isFinite(pxOut) || !Number.isFinite(pyOut)) return null
+    return [
+      Math.max(0, Math.min(image.width - 1, pxOut)),
+      Math.max(0, Math.min(image.height - 1, pyOut)),
+    ]
+  }
+
   function place(x, y, index) {
     const point = { x: (x - view.x) / view.scale, y: (y - view.y) / view.scale }
     if (point.x < 0 || point.y < 0 || point.x >= image.width || point.y >= image.height) return
@@ -337,7 +414,8 @@ function Viewport({
     if (index === undefined) {
       if (points.length >= pointLimit(system)) return
       const slot = [0, 1, 2, 3].find(n => !points.some(p => p.slot === n))
-      points.push({ ...point, slot, a: '', b: '' })
+      const guessed = system.mode === 'cartesian' ? pixelToSmartData(point.x, point.y) : null
+      points.push({ ...point, slot, a: guessed?.a ?? '', b: guessed?.b ?? '' })
       points.sort((a, b) => a.slot - b.slot)
     } else points[index] = { ...points[index], ...point }
     edit({ points })
@@ -977,6 +1055,9 @@ function Viewport({
           setCheckMode={setCheckMode}
           checkPoint={checkPoint}
           setCheckPoint={setCheckPoint}
+          autoCalMap={autoCalMap}
+          onAutoMap={res => setAutoCalMap({ url: image.url, ...res })}
+          dataToSmartPixel={dataToSmartPixel}
         />
       )}
       {!zen && digitizing && <Manual manual={manual} page={page} />}

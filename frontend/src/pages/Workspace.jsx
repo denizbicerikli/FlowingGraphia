@@ -191,28 +191,62 @@ export function WorkspaceTools({ workspace:w, image }) {
   </div>
 }
 
-export function Detect({ image,edit }) {
-  const [candidate,set] = useState(null)
-  const [bounds,update] = useState(['','','',''])
-  const [error,warn] = useState('')
+export function Detect({ image, edit, onAutoMap }) {
+  const [candidate, set] = useState(null)
+  const [bounds, update] = useState(['', '', '', ''])
+  const [busy, setBusy] = useState(false)
+  const [info, setInfo] = useState('')
+  const [error, warn] = useState('')
+
   async function detect() {
     warn('')
-    try { set(await processImage(image,{},'axes')) }
-    catch(e) { warn(e.message) }
+    setInfo('')
+    setBusy(true)
+    try {
+      const res = await processImage(image, {}, 'smart-calibrate')
+      if (res?.bounds && res?.points?.length === 3) {
+        onAutoMap?.(res)
+        const patch = {
+          points: res.points,
+          sx: res.bounds.sx || 'linear',
+          sy: res.bounds.sy || 'linear',
+        }
+        if (res.bounds.xUnit) patch.xUnit = res.bounds.xUnit
+        if (res.bounds.yUnit) patch.yUnit = res.bounds.yUnit
+        edit(patch)
+        set(null)
+        const xu = res.bounds.xUnit ? ` ${res.bounds.xUnit}` : ''
+        const yu = res.bounds.yUnit ? ` ${res.bounds.yUnit}` : ''
+        setInfo(`Auto-calibrated: X [${res.bounds.xMin}, ${res.bounds.xMax}]${xu} · Y [${res.bounds.yMin}, ${res.bounds.yMax}]${yu}`)
+      } else if (res?.pixels?.length === 3) {
+        onAutoMap?.(res)
+        set(res.pixels)
+      } else {
+        set(await processImage(image, {}, 'axes'))
+      }
+    } catch (e) {
+      warn(e.message)
+    } finally {
+      setBusy(false)
+    }
   }
+
   return <>
-    <button onClick={detect}>Detect axes</button>
+    <button type="button" className="primary" disabled={busy} onClick={detect}>
+      {busy ? 'Auto-calibrating…' : 'Auto Calibrate (AI + Axes)'}
+    </button>
+    {info && <small style={{ color: 'var(--accent, #5b48a2)', fontWeight: 600 }}>{info}</small>}
     {error && <p role="alert">{error}</p>}
     {candidate && <div className="reference">
-      <small>Check the proposed intersection, positive X and positive Y pixels. Adjust manually if uncertain. Enter corresponding tick bounds.</small>
-      <p>{candidate.map(pair=>'('+pair.join(', ')+')').join(' ')}</p>
-      {['Left X','Right X','Bottom Y','Top Y'].map((label,i)=><label key={i}>{label}
-        <input value={bounds[i]} onChange={e=>update(bounds.map((v,j)=>i===j?e.target.value:v))}/></label>)}
-      <button disabled={bounds.some(v=>!v.trim())} onClick={()=>{
-        edit({points:candidate.map(([x,y],slot)=>({slot,x,y,a:bounds[slot===1?1:0],b:bounds[slot===2?3:2]}))})
+      <small>Axes detected. Enter corresponding tick bounds to complete calibration.</small>
+      <p>{candidate.map(pair => '(' + pair.map(n => Math.round(n)).join(', ') + ')').join(' ')}</p>
+      {['Left X', 'Right X', 'Bottom Y', 'Top Y'].map((label, i) => <label key={i}>{label}
+        <input value={bounds[i]} onChange={e => update(bounds.map((v, j) => i === j ? e.target.value : v))} /></label>)}
+      <button disabled={bounds.some(v => !v.trim())} onClick={() => {
+        edit({ points: candidate.map(([x, y], slot) => ({ slot, x, y, a: bounds[slot === 1 ? 1 : 0], b: bounds[slot === 2 ? 3 : 2] })) })
         set(null)
       }}>Confirm and replace references</button>
-      <button onClick={()=>set(null)}>Cancel</button>
+      <button onClick={() => set(null)}>Cancel</button>
     </div>}
   </>
 }
