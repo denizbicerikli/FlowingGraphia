@@ -3,12 +3,11 @@ import { Link, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import Projects, { previewFile, request, restorePage, useDocument, useProject } from './pages/Projects'
 import Preferences from './pages/Preferences'
 import { emptyPage } from './pages/Calibration'
-import { FolderOpen, ScanLine, ChartSpline, Wand, FileChartColumn, Settings2, Download, Upload, Sparkles, ChevronDown, ChevronRight, RotateCcw, QrCode, ShieldAlert, BookOpen } from 'lucide-react'
+import { FolderOpen, ScanLine, ChartSpline, Wand, FileChartColumn, Settings2, Download, Upload, Sparkles, ChevronDown, ChevronRight, RotateCcw, QrCode, ShieldAlert } from 'lucide-react'
 import ReturnToDashboard from './components/ReturnToDashboard'
 import TopNav from './components/TopNav'
 import MobileNav from './components/MobileNav'
 import QrModal from './components/QrModal'
-import PaperFiguresModal from './components/PaperFiguresModal'
 import { pushSyncPatch, startRealtimeSync } from './syncClient'
 
 const Studio = lazy(() => import('./pages/Studio'))
@@ -575,7 +574,6 @@ function Dashboard({ image, setImage, project, onOpenCard, launching }) {
   const [demoOpen, setDemoOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
   const [qrOpen, setQrOpen] = useState(false)
-  const [paperOpen, setPaperOpen] = useState(false)
   const [exportProjects, setExportProjects] = useState([])
   const [exportTargetId, setExportTargetId] = useState('')
   const [demos, setDemos] = useState(fallbackDemos)
@@ -934,15 +932,6 @@ function Dashboard({ image, setImage, project, onOpenCard, launching }) {
           </div>
         )}
       </div>
-      <button
-        type="button"
-        className="smart-link demo-trigger"
-        title="Upload an academic PDF paper to automatically detect and pick any graph inside"
-        onClick={() => { setPaperOpen(true); setDemoOpen(false); setExportOpen(false) }}
-      >
-        <BookOpen size={15} aria-hidden="true" />
-        <span>Paper PDF</span>
-      </button>
       <Link to="/download" className="smart-link demo-trigger" title="Download Flowing Graphia for Windows, macOS, Linux & Mobile">
         <Download size={15} aria-hidden="true" />
         <span>Download App</span>
@@ -958,15 +947,6 @@ function Dashboard({ image, setImage, project, onOpenCard, launching }) {
       </button>
     </div>
     <QrModal open={qrOpen} onClose={() => setQrOpen(false)} />
-    <PaperFiguresModal
-      open={paperOpen}
-      onClose={() => setPaperOpen(false)}
-      onSelectFile={async file => {
-        const source = await previewFile(file, 1)
-        setImage({ ...source, pages: { 1: emptyPage() } })
-        navigate('/studio')
-      }}
-    />
     <div className={`welcome${launching ? ' is-fading' : ''}`}>
       <h1>Flowing <em style={{ color: brandAccent }}>Graphia</em></h1>
       <p>From curves to clarity.</p>
